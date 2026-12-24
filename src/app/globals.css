@@ -1,26 +1,172 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-cranberry: #3b1a22;
+  --color-cranberry-deep: #291016;
+  --color-cranberry-bright: #c9737b;
+  --color-cranberry-lip: #64222b;
+  --color-snow: #f2e7d8;
+  --color-snow-warm: #f2e6d9;
+  --color-snow-border: #ccb4a1;
+  --color-snow-lip: #b89b87;
+  --color-cocoa: #3a1921;
+  --color-cocoa-soft: #6b4a4f;
+  --color-cocoa-muted: #7e5c61;
+  --color-gold: #d8b26e;
+  --color-gold-soft: #eed7a6;
+  --color-gold-lip: #a87e34;
+  --color-frost: #7da6c2;
+  --color-frost-soft: #2e3b4a;
+  --color-frost-lip: #a5c6dd;
+  --color-ribbon: #decbc0;
+  --color-background: #3b1a22;
+  --color-foreground: #f2e7d8;
+  --font-display: var(--font-fredoka), "Fredoka", ui-rounded, "Hiragino Maru Gothic ProN", sans-serif;
+  --font-sans: var(--font-nunito), "Nunito", ui-rounded, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  color-scheme: dark;
+  --background: #3b1a22;
+  --foreground: #f2e7d8;
+}
+
+html,
+body {
+  background-color: #3b1a22;
+  color: #f2e7d8;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-nunito), "Nunito", ui-rounded, system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  overflow-x: clip;
+  background-image:
+    radial-gradient(62% 42% at 50% 0%, rgba(216, 178, 110, 0.10) 0%, rgba(216, 178, 110, 0) 68%),
+    radial-gradient(58% 40% at 8% 18%, rgba(145, 58, 70, 0.22) 0%, rgba(145, 58, 70, 0) 70%),
+    radial-gradient(75% 55% at 50% 100%, rgba(28, 10, 15, 0.55) 0%, rgba(28, 10, 15, 0) 75%);
+  background-attachment: fixed;
+}
+
+.font-display {
+  font-family: var(--font-fredoka), "Fredoka", ui-rounded, "Hiragino Maru Gothic ProN", sans-serif;
+}
+
+.story-card {
+  background: linear-gradient(180deg, #eadbcc 0%, #e1cfbe 100%);
+  color: #3a1921;
+  border: 2px solid #d5bea9;
+  box-shadow:
+    0 8px 0 rgba(25, 8, 12, 0.42),
+    0 22px 42px -20px rgba(15, 4, 8, 0.65),
+    inset 0 1px 0 rgba(255, 248, 240, 0.45);
+}
+
+.btn-cranberry {
+  background: #8f3542;
+  color: #f7eee2;
+  box-shadow:
+    0 5px 0 #5d1e27,
+    0 10px 22px -12px rgba(93, 30, 39, 0.55);
+}
+
+.btn-cranberry:hover:not(:disabled) {
+  background: #9f3d4b;
+}
+
+.btn-cranberry:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #5d1e27;
+}
+
+.btn-gold {
+  background: #cfa761;
+  color: #2b1217;
+  box-shadow:
+    0 5px 0 #947135,
+    0 10px 22px -12px rgba(148, 113, 53, 0.42);
+}
+
+.btn-gold:hover:not(:disabled) {
+  background: #d8b371;
+}
+
+.btn-gold:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #947135;
+}
+
+.btn-frost {
+  background: #5b829d;
+  color: #f2e7d8;
+  box-shadow:
+    0 5px 0 #3a5970,
+    0 10px 22px -12px rgba(58, 89, 112, 0.42);
+}
+
+.btn-frost:hover:not(:disabled) {
+  background: #6790ac;
+}
+
+.btn-frost:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #3a5970;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes gentle-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(3deg);
+  }
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.08);
+  }
+}
+
+.animate-stage-in {
+  animation: pop-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-bob {
+  animation: gentle-bob 4.2s ease-in-out infinite;
+}
+
+.animate-twinkle {
+  animation: twinkle 3.2s ease-in-out infinite;
+}
+
+.progress-fill {
+  background: linear-gradient(90deg, #9e4552 0%, #cfa761 60%, #e0c185 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-stage-in,
+  .animate-bob,
+  .animate-twinkle {
+    animation: none;
+  }
 }

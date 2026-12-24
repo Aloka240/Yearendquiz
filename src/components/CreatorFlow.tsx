@@ -1,0 +1,914 @@
+"use client";
+
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { BONUS_QUESTIONS, DEFAULT_QUESTIONS } from "@/data/questionBank";
+import type { PublicQuestion, QuizQuestion } from "@/types/quiz";
+
+const STORAGE_KEY = "friendship_quiz_2026_last_id";
+
+function subscribeToSavedQuiz(callback: () => void) {
+  window.addEventListener("storage", callback);
+  return () => window.removeEventListener("storage", callback);
+}
+
+function getSavedQuizSnapshot(): string | null {
+  try {
+    return window.localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function getSavedQuizServerSnapshot(): string | null {
+  return null;
+}
+
+type Stage = "intro" | "building" | "checkpoint" | "share";
+
+interface DraftQuestion {
+  id: number;
+  question: string;
+  options: [string, string, string, string];
+  correct_index: number | null;
+}
+
+function toDrafts(source: PublicQuestion[]): DraftQuestion[] {
+  return source.map((q) => ({
+    id: q.id,
+    question: q.question,
+    options: [
+      q.options[0] ?? "",
+      q.options[1] ?? "",
+      q.options[2] ?? "",
+      q.options[3] ?? "",
+    ],
+    correct_index: null,
+  }));
+}
+
+function StarIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      className={className}
+    >
+      <path d="M12 2.4l2.75 5.83 6.4.84-4.68 4.46 1.18 6.37L12 16.8l-5.65 3.1 1.18-6.37L2.85 9.07l6.4-.84L12 2.4z" />
+    </svg>
+  );
+}
+
+function GiftIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      className={className}
+    >
+      <path d="M9.5 3.5a2.5 2.5 0 0 1 2.25 1.42L12 5.4l.25-.48a2.5 2.5 0 1 1 2.25 3.58H20a1 1 0 0 1 1 1v2.5a1 1 0 0 1-1 1h-7V8.5h-2V13H4a1 1 0 0 1-1-1V9.5a1 1 0 0 1 1-1h5.5a2.5 2.5 0 0 1 0-5ZM4 14.5h7V21H5a1 1 0 0 1-1-1v-5.5Zm9 0h7V20a1 1 0 0 1-1 1h-6v-6.5Z" />
+    </svg>
+  );
+}
+
+function SnowflakeDot({ className = "h-3.5 w-3.5" }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      className={className}
+    >
+      <path d="M12 2c.5 4.6 3.4 7.5 8 8-4.6.5-7.5 3.4-8 8-.5-4.6-3.4-7.5-8-8 4.6-.5 7.5-3.4 8-8z" />
+    </svg>
+  );
+}
+
+export default function CreatorFlow() {
+  const [stage, setStage] = useState<Stage>("intro");
+  const [creatorName, setCreatorName] = useState("");
+  const [nameError, setNameError] = useState("");
+  const storedQuizId = useSyncExternalStore(
+    subscribeToSavedQuiz,
+    getSavedQuizSnapshot,
+    getSavedQuizServerSnapshot,
+  );
+
+  const [questions, setQuestions] = useState<DraftQuestion[]>(() =>
+    toDrafts(DEFAULT_QUESTIONS),
+  );
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [fieldError, setFieldError] = useState("");
+  const [isCustomCleared, setIsCustomCleared] = useState(false);
+  const [transitionKey, setTransitionKey] = useState(0);
+
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const [shareUrl, setShareUrl] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const questionInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const savedQuizId = createdId ?? storedQuizId;
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  // Auto-size inline question textarea so it looks like a seamless heading.
+  useEffect(() => {
+    const el = questionInputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [stage, currentIndex, questions]);
+
+  const currentQuestion = questions[currentIndex];
+  const totalQuestions = questions.length;
+  const progressPercent = Math.round(((currentIndex + 1) / totalQuestions) * 100);
+  const canProceed =
+    !!currentQuestion &&
+    currentQuestion.question.trim().length > 0 &&
+    currentQuestion.options.every((o) => o.trim().length > 0) &&
+    currentQuestion.correct_index !== null;
+
+  const handleStart = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!creatorName.trim()) {
+      setNameError("Drop your name first so friends know whose quiz it is!");
+      return;
+    }
+    setNameError("");
+    setStage("building");
+    setTransitionKey((k) => k + 1);
+  };
+
+  const handleTickOption = (optionIndex: number) => {
+    setFieldError("");
+    if (!currentQuestion.options[optionIndex]?.trim()) {
+      setFieldError("Type an answer in that box first, then tick it!");
+      return;
+    }
+    setQuestions((prev) =>
+      prev.map((q, idx) =>
+        idx === currentIndex ? { ...q, correct_index: optionIndex } : q,
+      ),
+    );
+  };
+
+  const handleNext = () => {
+    if (!currentQuestion.question.trim()) {
+      setFieldError("Write your question above before moving on.");
+      questionInputRef.current?.focus();
+      return;
+    }
+    if (currentQuestion.options.some((o) => !o.trim())) {
+      setFieldError("Make sure all 4 answer choices have text.");
+      return;
+    }
+    if (currentQuestion.correct_index === null) {
+      setFieldError("Tap the tick circle next to your right answer!");
+      return;
+    }
+
+    setFieldError("");
+    if (currentIndex < totalQuestions - 1) {
+      setCurrentIndex((i) => i + 1);
+      setIsCustomCleared(false);
+      setTransitionKey((k) => k + 1);
+    } else if (totalQuestions === 10) {
+      setIsCustomCleared(false);
+      setStage("checkpoint");
+      setTransitionKey((k) => k + 1);
+    } else {
+      void submitQuiz(questions);
+    }
+  };
+
+  const handleBack = () => {
+    setFieldError("");
+    setSaveError("");
+
+    if (stage === "checkpoint") {
+      setStage("building");
+      setCurrentIndex(9);
+      setIsCustomCleared(false);
+      setTransitionKey((k) => k + 1);
+      return;
+    }
+
+    if (currentIndex === 0) {
+      setStage("intro");
+      setIsCustomCleared(false);
+      return;
+    }
+
+    setCurrentIndex((i) => i - 1);
+    setIsCustomCleared(false);
+    setTransitionKey((k) => k + 1);
+  };
+
+  const handleCustomQuestion = () => {
+    setFieldError("");
+    setIsCustomCleared(true);
+    setQuestions((prev) =>
+      prev.map((q, idx) =>
+        idx === currentIndex
+          ? {
+              ...q,
+              question: "",
+              options: ["", "", "", ""],
+              correct_index: null,
+            }
+          : q,
+      ),
+    );
+    requestAnimationFrame(() => questionInputRef.current?.focus());
+  };
+
+  const handleRestoreSuggestion = () => {
+    const fallbackBank = [...DEFAULT_QUESTIONS, ...BONUS_QUESTIONS];
+    const original = fallbackBank[currentIndex];
+    if (!original) return;
+    setFieldError("");
+    setIsCustomCleared(false);
+    setQuestions((prev) =>
+      prev.map((q, idx) =>
+        idx === currentIndex
+          ? {
+              id: original.id,
+              question: original.question,
+              options: [
+                original.options[0] ?? "",
+                original.options[1] ?? "",
+                original.options[2] ?? "",
+                original.options[3] ?? "",
+              ],
+              correct_index: null,
+            }
+          : q,
+      ),
+    );
+  };
+
+  const handleQuestionTextChange = (value: string) => {
+    setFieldError("");
+    setQuestions((prev) =>
+      prev.map((q, idx) =>
+        idx === currentIndex ? { ...q, question: value } : q,
+      ),
+    );
+  };
+
+  const handleOptionTextChange = (optionIdx: number, value: string) => {
+    setFieldError("");
+    setQuestions((prev) =>
+      prev.map((q, idx) => {
+        if (idx !== currentIndex) return q;
+        const nextOptions: [string, string, string, string] = [...q.options];
+        nextOptions[optionIdx] = value;
+        const nextCorrect =
+          q.correct_index === optionIdx && !value.trim()
+            ? null
+            : q.correct_index;
+        return { ...q, options: nextOptions, correct_index: nextCorrect };
+      }),
+    );
+  };
+
+  const handleAddBonusQuestions = () => {
+    setSaveError("");
+    setQuestions((prev) => {
+      if (prev.length >= 15) return prev;
+      return [...prev.slice(0, 10), ...toDrafts(BONUS_QUESTIONS)];
+    });
+    setCurrentIndex(10);
+    setIsCustomCleared(false);
+    setFieldError("");
+    setStage("building");
+    setTransitionKey((k) => k + 1);
+  };
+
+  const submitQuiz = async (finalQuestions: DraftQuestion[]) => {
+    setSaveError("");
+
+    const invalidIdx = finalQuestions.findIndex(
+      (q) =>
+        !q.question.trim() ||
+        q.options.some((o) => !o.trim()) ||
+        q.correct_index === null,
+    );
+    if (invalidIdx !== -1) {
+      setStage("building");
+      setCurrentIndex(invalidIdx);
+      setFieldError("Finish this question and tick your right answer!");
+      setTransitionKey((k) => k + 1);
+      return;
+    }
+
+    const payloadQuestions: QuizQuestion[] = finalQuestions.map((q) => ({
+      id: q.id,
+      question: q.question.trim(),
+      options: q.options.map((o) => o.trim()),
+      correct_index: q.correct_index as number,
+    }));
+
+    setIsSaving(true);
+    try {
+      const response = await fetch("/api/quiz", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          creator_name: creatorName.trim(),
+          questions: payloadQuestions,
+        }),
+      });
+
+      const data = (await response.json().catch(() => null)) as {
+        id?: string;
+        error?: string;
+      } | null;
+
+      if (!response.ok || !data?.id) {
+        setSaveError(data?.error ?? "Couldn't save your quiz. Try once more!");
+        setStage(finalQuestions.length === 15 ? "building" : "checkpoint");
+        return;
+      }
+
+      const id = data.id;
+      const url = `${window.location.origin}/q/${id}`;
+      setCreatedId(id);
+      setShareUrl(url);
+      try {
+        window.localStorage.setItem(STORAGE_KEY, id);
+      } catch {
+        // Ignore storage errors.
+      }
+      setStage("share");
+      setTransitionKey((k) => k + 1);
+    } catch {
+      setSaveError("Lost connection for a sec — try again!");
+      setStage(finalQuestions.length === 15 ? "building" : "checkpoint");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleCopyLink = async () => {
+    if (!shareUrl) return;
+    let didCopy = false;
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      didCopy = true;
+    } catch {
+      const textarea = document.createElement("textarea");
+      textarea.value = shareUrl;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      try {
+        didCopy = document.execCommand("copy");
+      } catch {
+        didCopy = false;
+      }
+      document.body.removeChild(textarea);
+    }
+
+    if (didCopy) {
+      setCopied(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 2200);
+    }
+  };
+
+  const whatsappHref = shareUrl
+    ? `https://wa.me/?text=${encodeURIComponent(
+        `I made a friendship quiz for 2026! Think you actually know me? Take it & see where you land:\n${shareUrl}`,
+      )}`
+    : "#";
+
+  const handleStartFresh = () => {
+    setQuestions(toDrafts(DEFAULT_QUESTIONS));
+    setCurrentIndex(0);
+    setIsCustomCleared(false);
+    setFieldError("");
+    setSaveError("");
+    setCreatedId(null);
+    setShareUrl("");
+    setCopied(false);
+    setStage("intro");
+    setTransitionKey((k) => k + 1);
+  };
+
+  return (
+    <main className="relative mx-auto flex min-h-[100dvh] w-full max-w-[430px] flex-col px-4 py-6 sm:py-9">
+      {/* Subtle festive sparkle accents */}
+      <span
+        aria-hidden="true"
+        className="animate-twinkle pointer-events-none absolute top-7 left-5 text-gold/75"
+      >
+        <SnowflakeDot className="h-4 w-4" />
+      </span>
+      <span
+        aria-hidden="true"
+        className="animate-twinkle pointer-events-none absolute top-14 right-6 text-snow/60 [animation-delay:1.1s]"
+      >
+        <StarIcon className="h-3.5 w-3.5" />
+      </span>
+
+      {/* Big Storybook Brand Header (Abeto Tree layout in Cranberry + Snow + Gold) */}
+      <header className="mb-5 text-center">
+        <div className="font-display text-[42px] leading-none font-bold tracking-[-0.02em] text-snow sm:text-[46px]">
+          Day Ones <span className="text-gold">&apos;26</span>
+        </div>
+        <p className="mt-1.5 text-[15.5px] font-semibold tracking-[0.01em] text-ribbon">
+          Drop a Quiz, Test Your Crew
+        </p>
+        <div className="mx-auto mt-3 flex max-w-[230px] items-center gap-3">
+          <span className="h-[1.5px] flex-1 rounded-full bg-gold/45" />
+          <span className="flex items-center gap-2">
+            <GiftIcon className="h-4 w-4 text-ribbon" />
+            <StarIcon className="h-4 w-4 text-gold" />
+          </span>
+          <span className="h-[1.5px] flex-1 rounded-full bg-gold/45" />
+        </div>
+      </header>
+
+      {/* STAGE 1: INTRO */}
+      {stage === "intro" && (
+        <section
+          key={`intro-${transitionKey}`}
+          className="animate-stage-in flex flex-1 flex-col justify-center"
+        >
+          <div className="story-card rounded-[28px] p-6 sm:p-7">
+            <div className="mb-5 text-center">
+              <div
+                aria-hidden="true"
+                className="animate-bob mx-auto mb-3.5 flex h-16 w-16 items-center justify-center rounded-[22px] bg-gold-soft/90 ring-2 ring-gold-lip/55"
+              >
+                <svg viewBox="0 0 64 64" className="h-12 w-12" fill="none">
+                  <circle cx="11" cy="14" r="2.2" fill="#c9737b" />
+                  <circle cx="53" cy="17" r="2.6" fill="#7da6c2" />
+                  <path
+                    d="M52 44l1.2 2.8 2.8 1.2-2.8 1.2L52 52l-1.2-2.8L48 48l2.8-1.2L52 44z"
+                    fill="#d8b26e"
+                  />
+                  <path
+                    d="M32 8.5c1.6 0 3 .9 3.7 2.4l4.8 9.8 10.8 1.5c3.3.5 4.6 4.5 2.2 6.8l-7.8 7.5 1.8 10.7c.6 3.3-2.9 5.8-5.9 4.2L32 46.3l-9.6 5.1c-3 1.6-6.5-.9-5.9-4.2l1.8-10.7-7.8-7.5c-2.4-2.3-1.1-6.3 2.2-6.8l10.8-1.5 4.8-9.8c.7-1.5 2.1-2.4 3.7-2.4Z"
+                    fill="#d8b26e"
+                    stroke="#9e7939"
+                    strokeWidth="1.6"
+                  />
+                  <path
+                    d="M23.5 22.8c1.4-2.2 3.3-3.5 5.4-4"
+                    stroke="#f2e7d8"
+                    strokeWidth="2.8"
+                    strokeLinecap="round"
+                    opacity="0.7"
+                  />
+                  <circle cx="26.5" cy="31" r="2.3" fill="#2b1217" />
+                  <circle cx="37.5" cy="31" r="2.3" fill="#2b1217" />
+                  <circle cx="22.8" cy="34.2" r="2.6" fill="#c45c66" opacity="0.65" />
+                  <circle cx="41.2" cy="34.2" r="2.6" fill="#c45c66" opacity="0.65" />
+                  <path
+                    d="M27.8 35.8c1.2 1.8 2.6 2.5 4.2 2.5s3-.7 4.2-2.5"
+                    stroke="#2b1217"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </div>
+              <h1 className="font-display text-[26px] leading-[1.18] font-semibold text-cocoa">
+                Who really knows you best?
+              </h1>
+              <p className="mt-2.5 text-[15px] leading-relaxed font-semibold text-cocoa-soft">
+                Pick 10 quick answers about yourself, tweak any word you want,
+                and toss the link in the group chat.
+              </p>
+            </div>
+
+            <form onSubmit={handleStart} className="space-y-4" noValidate>
+              <div>
+                <label
+                  htmlFor="creator-name"
+                  className="mb-1.5 block text-[13.5px] font-bold text-cocoa"
+                >
+                  Write your name
+                </label>
+                <input
+                  id="creator-name"
+                  type="text"
+                  autoComplete="given-name"
+                  maxLength={32}
+                  placeholder="e.g. Maya, Aarav, Zee..."
+                  value={creatorName}
+                  onChange={(e) => {
+                    setCreatorName(e.target.value);
+                    if (nameError) setNameError("");
+                  }}
+                  className="w-full rounded-2xl border-2 border-snow-border bg-snow-warm px-4 py-3.5 text-[16px] font-bold text-cocoa placeholder:text-cocoa-muted/75 outline-none transition focus:border-[#8f3542] focus:bg-[#f7ede2] focus:ring-4 focus:ring-[#8f3542]/12"
+                />
+                {nameError && (
+                  <p
+                    role="alert"
+                    className="mt-2 text-[13px] font-bold text-[#8f3542]"
+                  >
+                    {nameError}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                className="btn-cranberry font-display flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl px-6 text-[19px] font-semibold transition"
+              >
+                Make My Quiz
+                <span aria-hidden="true">→</span>
+              </button>
+            </form>
+
+            <p className="mt-5 text-center text-[13px] font-bold text-cocoa-muted">
+              Takes a minute · No sign-up · Live leaderboard
+            </p>
+          </div>
+
+          {savedQuizId && (
+            <div className="mt-5 flex justify-center">
+              <Link
+                href={`/q/${savedQuizId}`}
+                className="inline-flex items-center gap-2 rounded-full border-2 border-snow/25 bg-cranberry-deep/75 px-4 py-2.5 text-[13.5px] font-bold text-snow transition hover:border-gold hover:text-gold"
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-2.5 w-2.5 rounded-full bg-gold"
+                />
+                View My Quiz Leaderboard
+                <span aria-hidden="true">→</span>
+              </Link>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* STAGE 2: QUESTION BUILDER (Direct inline click-to-edit!) */}
+      {stage === "building" && currentQuestion && (
+        <section
+          key={`q-${currentIndex}-${transitionKey}`}
+          className="animate-stage-in flex flex-1 flex-col"
+        >
+          {/* Top bar: Back + Progress counter + Custom Question */}
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={handleBack}
+              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1 rounded-full bg-cranberry-deep/70 px-3.5 py-1.5 text-[14px] font-bold text-ribbon transition hover:bg-cranberry-deep hover:text-snow active:scale-95"
+            >
+              <span aria-hidden="true">←</span> Back
+            </button>
+
+            <span className="font-display text-[15.5px] font-semibold text-snow">
+              Question <span className="text-gold">{currentIndex + 1}</span> of{" "}
+              {totalQuestions}
+            </span>
+
+            <button
+              type="button"
+              onClick={handleCustomQuestion}
+              className="inline-flex min-h-[38px] cursor-pointer items-center rounded-full bg-gold px-3 py-1 text-[12px] font-extrabold text-[#2b1217] shadow-[0_2px_0_#947135] transition hover:bg-[#e0be7c] active:translate-y-[1px]"
+            >
+              + Custom
+            </button>
+          </div>
+
+          {/* Rounded Progress Bar */}
+          <div
+            role="progressbar"
+            aria-valuenow={currentIndex + 1}
+            aria-valuemin={1}
+            aria-valuemax={totalQuestions}
+            aria-label={`Question ${currentIndex + 1} of ${totalQuestions}`}
+            className="mb-5 h-3.5 w-full overflow-hidden rounded-full bg-cranberry-deep/85 p-0.5"
+          >
+            <div
+              className="progress-fill h-full rounded-full transition-[width] duration-400 ease-out"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+
+          {/* Question Card */}
+          <div className="story-card flex flex-1 flex-col rounded-[28px] p-5 sm:p-6">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-[12px] font-extrabold tracking-[0.06em] text-[#8f3542] uppercase">
+                {currentIndex >= 10
+                  ? `Bonus ${currentIndex - 9} of 5`
+                  : "Click any word to edit"}
+              </span>
+
+              {isCustomCleared && (
+                <button
+                  type="button"
+                  onClick={handleRestoreSuggestion}
+                  className="cursor-pointer text-[12px] font-bold text-frost underline underline-offset-2 transition hover:text-frost-lip"
+                >
+                  Undo clear
+                </button>
+              )}
+            </div>
+
+            {/* Direct Inline Editable Question Headline */}
+            <label htmlFor="inline-question-text" className="sr-only">
+              Question text (tap to edit)
+            </label>
+            <textarea
+              id="inline-question-text"
+              ref={questionInputRef}
+              rows={2}
+              maxLength={140}
+              placeholder="Write your own question here..."
+              value={currentQuestion.question}
+              onChange={(e) => handleQuestionTextChange(e.target.value)}
+              className="font-display mb-5 w-full resize-none overflow-hidden rounded-2xl border-2 border-transparent bg-transparent px-2 py-1.5 text-[23px] leading-[1.24] font-semibold text-cocoa placeholder:text-cocoa-muted/70 outline-none transition hover:bg-snow-warm/70 focus:border-[#8f3542]/45 focus:bg-snow-warm sm:text-[25px]"
+            />
+
+            {/* 4 Option Cards: click words to edit directly, click tick circle to pick the right answer */}
+            <div className="space-y-3">
+              {currentQuestion.options.map((opt, idx) => {
+                const isSelected = currentQuestion.correct_index === idx;
+                return (
+                  <div
+                    key={idx}
+                    className={`flex min-h-[60px] items-center gap-3 rounded-2xl border-2 px-3 py-2 transition ${
+                      isSelected
+                        ? "border-gold-lip bg-gold-soft shadow-[0_4px_0_rgba(168,126,52,0.35)]"
+                        : "border-snow-border bg-snow-warm hover:border-snow-lip focus-within:border-[#8f3542]/65 focus-within:bg-[#f7ede2]"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleTickOption(idx)}
+                      aria-label={`Mark choice ${idx + 1} as the right answer`}
+                      aria-pressed={isSelected}
+                      className={`flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 text-[14px] font-extrabold transition active:scale-90 ${
+                        isSelected
+                          ? "border-gold-lip bg-gold text-[#2b1217] shadow-[0_2px_0_#8c6626]"
+                          : "border-snow-lip bg-[#e4d3c2] text-cocoa-soft hover:border-[#8f3542] hover:text-[#8f3542]"
+                      }`}
+                    >
+                      {isSelected ? (
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 20 20"
+                          fill="currentColor"
+                          className="h-5 w-5"
+                        >
+                          <path
+                            fillRule="evenodd"
+                            d="M16.704 5.29a1 1 0 0 1 .006 1.414l-7.25 7.3a1 1 0 0 1-1.42.004L3.29 9.258a1 1 0 1 1 1.414-1.414l4.04 4.04 6.543-6.588a1 1 0 0 1 1.417-.006Z"
+                            clipRule="evenodd"
+                          />
+                        </svg>
+                      ) : (
+                        String.fromCharCode(65 + idx)
+                      )}
+                    </button>
+
+                    <input
+                      type="text"
+                      maxLength={80}
+                      placeholder={`Type choice ${idx + 1}...`}
+                      value={opt}
+                      onChange={(e) =>
+                        handleOptionTextChange(idx, e.target.value)
+                      }
+                      aria-label={`Answer choice ${idx + 1} (tap to edit)`}
+                      className="min-h-[40px] w-full bg-transparent text-[16px] font-bold text-cocoa placeholder:text-cocoa-muted/65 outline-none"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+
+            {fieldError && (
+              <p
+                role="alert"
+                className="mt-3 text-center text-[13.5px] font-bold text-[#8f3542]"
+              >
+                {fieldError}
+              </p>
+            )}
+
+            {saveError && (
+              <p
+                role="alert"
+                className="mt-3 rounded-xl border border-cranberry-bright/30 bg-cranberry-bright/10 px-3 py-2 text-center text-[13px] font-bold text-cocoa"
+              >
+                {saveError}
+              </p>
+            )}
+
+            <div className="mt-auto pt-5">
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={handleNext}
+                className={`font-display flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl px-6 text-[18px] font-semibold transition disabled:opacity-70 ${
+                  canProceed
+                    ? "btn-cranberry"
+                    : "border-2 border-snow-border bg-snow-warm text-cocoa-soft hover:border-snow-lip"
+                }`}
+              >
+                {isSaving
+                  ? "Publishing your quiz…"
+                  : currentIndex === totalQuestions - 1
+                    ? totalQuestions === 10
+                      ? "All 10 Done! →"
+                      : "Finish & Share →"
+                    : "Next Question →"}
+              </button>
+
+              <p className="mt-3 text-center text-[12.5px] font-bold text-cocoa-muted">
+                Tap a word to rewrite it · Tap the circle to tick your answer
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* STAGE 3: Q10 CHECKPOINT */}
+      {stage === "checkpoint" && (
+        <section
+          key={`checkpoint-${transitionKey}`}
+          className="animate-stage-in flex flex-1 flex-col justify-center"
+        >
+          <div className="story-card rounded-[28px] p-6 text-center sm:p-7">
+            <button
+              type="button"
+              onClick={handleBack}
+              className="mb-4 inline-flex cursor-pointer items-center gap-1 rounded-full border-2 border-snow-border bg-snow-warm px-3.5 py-1.5 text-[13px] font-bold text-cocoa-soft transition hover:text-cocoa"
+            >
+              <span aria-hidden="true">←</span> Back to Q10
+            </button>
+
+            <div className="mx-auto mb-3 inline-flex items-center gap-1.5 rounded-full border border-gold-lip/55 bg-gold-soft px-4 py-1.5 text-[13px] font-extrabold text-cocoa">
+              <StarIcon className="h-4 w-4 text-gold-lip" />
+              10 questions locked in!
+            </div>
+
+            <h2 className="font-display text-[30px] leading-[1.15] font-bold text-cocoa">
+              Ready to drop it?
+            </h2>
+            <p className="mx-auto mt-2.5 max-w-[300px] text-[15px] leading-relaxed font-semibold text-cocoa-soft">
+              Keep it short &amp; fun with 10, or toss in 5 bonus questions to
+              catch the fake ones.
+            </p>
+
+            {saveError && (
+              <p
+                role="alert"
+                className="mt-4 rounded-xl border border-cranberry-bright/30 bg-cranberry-bright/10 px-3 py-2 text-[13px] font-bold text-cocoa"
+              >
+                {saveError}
+              </p>
+            )}
+
+            <div className="mt-6 space-y-3.5">
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => void submitQuiz(questions.slice(0, 10))}
+                className="btn-cranberry font-display flex min-h-[58px] w-full cursor-pointer items-center justify-center rounded-2xl px-5 text-[18px] font-semibold transition disabled:opacity-70"
+              >
+                {isSaving
+                  ? "Creating your link…"
+                  : "Finish & Get Share Link (10 Questions)"}
+              </button>
+
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={handleAddBonusQuestions}
+                className="btn-gold font-display flex min-h-[54px] w-full cursor-pointer items-center justify-center rounded-2xl px-5 text-[16.5px] font-semibold transition disabled:opacity-60"
+              >
+                + Add 5 Bonus Questions (15 Total)
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* STAGE 4: SHARE SCREEN (zero green!) */}
+      {stage === "share" && createdId && (
+        <section
+          key={`share-${transitionKey}`}
+          className="animate-stage-in flex flex-1 flex-col justify-center"
+        >
+          <div className="story-card rounded-[28px] p-6 text-center sm:p-7">
+            <div
+              aria-hidden="true"
+              className="animate-bob mx-auto mb-3.5 flex h-16 w-16 items-center justify-center rounded-[22px] bg-[#d8e6f0] ring-2 ring-frost/45"
+            >
+              <svg viewBox="0 0 64 64" className="h-11 w-11" fill="none">
+                <rect
+                  x="13"
+                  y="27"
+                  width="38"
+                  height="25"
+                  rx="4"
+                  fill="#8f3542"
+                  stroke="#5d1e27"
+                  strokeWidth="2"
+                />
+                <rect
+                  x="10"
+                  y="20"
+                  width="44"
+                  height="10"
+                  rx="3.5"
+                  fill="#a6414f"
+                  stroke="#5d1e27"
+                  strokeWidth="2"
+                />
+                <rect x="29" y="20" width="6" height="32" fill="#d8b26e" />
+                <path
+                  d="M32 20c-5-8-14-7-12-1 1 3 8 2 12 1Zm0 0c5-8 14-7 12-1-1 3-8 2-12 1Z"
+                  fill="#d8b26e"
+                  stroke="#947135"
+                  strokeWidth="1.8"
+                  strokeLinejoin="round"
+                />
+                <circle cx="48" cy="11" r="2.2" fill="#7da6c2" />
+                <circle cx="16" cy="12" r="2" fill="#d8b26e" />
+              </svg>
+            </div>
+
+            <h2 className="font-display text-[30px] leading-[1.15] font-bold text-cocoa">
+              {creatorName.trim()}&apos;s quiz is live!
+            </h2>
+            <p className="mt-2.5 text-[15px] leading-relaxed font-semibold text-cocoa-soft">
+              Post this on your WhatsApp Status or Instagram Story and watch the
+              leaderboard fill up.
+            </p>
+
+            {/* Share URL box */}
+            <div className="mt-5 rounded-2xl border-2 border-snow-border bg-snow-warm p-3.5 text-left">
+              <span className="mb-1 block text-[11px] font-extrabold tracking-[0.1em] text-cocoa-muted uppercase">
+                Your share link
+              </span>
+              <p className="break-all font-mono text-[13.5px] font-bold text-cocoa">
+                {shareUrl}
+              </p>
+            </div>
+
+            <div className="mt-4 space-y-3.5">
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className={`font-display flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl px-6 text-[18px] font-semibold transition ${
+                  copied
+                    ? "border-2 border-[#4d7b99] bg-[#d8e6f0] text-[#284a61]"
+                    : "btn-cranberry"
+                }`}
+              >
+                {copied ? "✓ Copied!" : "Copy Link"}
+              </button>
+
+              <a
+                href={whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-gold font-display flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl px-6 text-[17.5px] font-semibold transition"
+              >
+                Share on WhatsApp
+              </a>
+            </div>
+
+            <div className="mt-6 flex flex-col items-center gap-2.5 border-t-2 border-snow-border pt-5">
+              <Link
+                href={`/q/${createdId}`}
+                className="inline-flex items-center gap-1.5 text-[14.5px] font-extrabold text-[#8f3542] transition hover:text-[#6e2430]"
+              >
+                Open My Quiz &amp; Leaderboard
+                <span aria-hidden="true">→</span>
+              </Link>
+              <button
+                type="button"
+                onClick={handleStartFresh}
+                className="cursor-pointer text-[13px] font-bold text-cocoa-muted transition hover:text-cocoa"
+              >
+                Make another quiz
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+    </main>
+  );
+}

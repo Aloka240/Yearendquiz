@@ -5,10 +5,10 @@ export const DEFAULT_QUESTIONS: PublicQuestion[] = [
     id: 1,
     question: "What is my most-used phrase or expression?",
     options: [
-      "[Your actual catchphrase]",
-      "[Another phrase]",
-      "[Another phrase]",
-      "[Another phrase]",
+      "Bro, literally",
+      "Wait, hear me out",
+      "It is what it is",
+      "Say less",
     ],
   },
   {
@@ -33,8 +33,8 @@ export const DEFAULT_QUESTIONS: PublicQuestion[] = [
   },
   {
     id: 4,
-    question: "What is my birthday?",
-    options: ["[Correct date]", "[Wrong date]", "[Wrong date]", "[Wrong date]"],
+    question: "When is my birthday?",
+    options: ["14 March", "22 July", "09 October", "05 December"],
   },
   {
     id: 5,
@@ -61,17 +61,17 @@ export const DEFAULT_QUESTIONS: PublicQuestion[] = [
     question:
       "What's something I could talk about for hours without getting bored?",
     options: [
-      "[Your actual interest]",
-      "[Another interest]",
-      "[Another interest]",
-      "[Another interest]",
+      "Movies & shows",
+      "Music & concerts",
+      "Food & travel",
+      "Late-night random theories",
     ],
   },
   {
     id: 8,
     question: "What's my biggest long-term ambition?",
     options: [
-      "[Your actual ambition]",
+      "Building something of my own",
       "Becoming financially independent",
       "Travelling the world",
       "Living a peaceful, comfortable life",
@@ -123,12 +123,7 @@ export const BONUS_QUESTIONS: PublicQuestion[] = [
   {
     id: 13,
     question: "What was the first thing I wanted to become when I was a kid?",
-    options: [
-      "[Actual childhood ambition]",
-      "Doctor",
-      "Pilot",
-      "Businessman / entrepreneur",
-    ],
+    options: ["Astronaut", "Doctor", "Pilot", "Businessman / entrepreneur"],
   },
   {
     id: 14,
