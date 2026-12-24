@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { LeaderboardEntry, PublicQuestion } from "@/types/quiz";
+import { downloadStoryCard } from "@/utils/storyCard";
 
 interface QuizData {
   id: string;
@@ -115,8 +116,12 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
   const [correctAnswers, setCorrectAnswers] = useState<number[] | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [showAnswers, setShowAnswers] = useState(false);
+  const [isGeneratingCard, setIsGeneratingCard] = useState(false);
+  const [cardSaved, setCardSaved] = useState(false);
+  const [cardError, setCardError] = useState("");
 
   const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cardTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearAdvanceTimer = () => {
     if (advanceTimerRef.current) {
@@ -128,6 +133,7 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
   useEffect(() => {
     return () => {
       if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
+      if (cardTimerRef.current) clearTimeout(cardTimerRef.current);
     };
   }, []);
 
@@ -301,6 +307,34 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
     }
   };
 
+  const badge = result ? getRankBadge(result.score, result.total) : null;
+
+  const handleDownloadStoryCard = async () => {
+    if (!quiz || !result || !badge || isGeneratingCard) return;
+    setCardError("");
+    setIsGeneratingCard(true);
+
+    try {
+      const shareLabel = `${window.location.host}/q/${quiz.id}`;
+      await downloadStoryCard({
+        playerName: result.playerName,
+        creatorName: quiz.creator_name,
+        score: result.score,
+        total: result.total,
+        badgeLabel: badge.label,
+        badgeTagline: badge.tagline,
+        shareLabel,
+      });
+      setCardSaved(true);
+      if (cardTimerRef.current) clearTimeout(cardTimerRef.current);
+      cardTimerRef.current = setTimeout(() => setCardSaved(false), 2600);
+    } catch {
+      setCardError("Couldn't generate image — try again or take a screenshot!");
+    } finally {
+      setIsGeneratingCard(false);
+    }
+  };
+
   const totalQuestions = quiz?.questions.length ?? 0;
   const currentQuestion = quiz?.questions[currentIndex];
   const progressPercent =
@@ -308,8 +342,6 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
   const isFinalQuestion =
     totalQuestions > 0 && currentIndex === totalQuestions - 1;
   const currentSelection = selectedAnswers[currentIndex] ?? null;
-
-  const badge = result ? getRankBadge(result.score, result.total) : null;
 
   // Highlight the matching leaderboard row for the current player.
   const highlightIndex = result
@@ -624,9 +656,43 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
               How well you know {quiz.creator_name} in 2026
             </p>
 
+            {/* Download 9:16 Story Card */}
+            <button
+              type="button"
+              disabled={isGeneratingCard}
+              onClick={() => void handleDownloadStoryCard()}
+              className={`font-display mt-5 flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl px-5 text-[17px] font-semibold transition disabled:opacity-70 ${
+                cardSaved
+                  ? "border-2 border-[#4b9a6b] bg-[#d9efe0] text-[#1f5c3a]"
+                  : "btn-cranberry"
+              }`}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 20 20"
+                fill="currentColor"
+                className="h-5 w-5"
+              >
+                <path d="M10 2.5a.75.75 0 0 1 .75.75v7.69l2.47-2.47a.75.75 0 1 1 1.06 1.06l-3.75 3.75a.75.75 0 0 1-1.06 0L5.72 9.53a.75.75 0 0 1 1.06-1.06l2.47 2.47V3.25A.75.75 0 0 1 10 2.5ZM3.75 13.5a.75.75 0 0 1 .75.75v1.5c0 .414.336.75.75.75h9.5a.75.75 0 0 0 .75-.75v-1.5a.75.75 0 0 1 1.5 0v1.5A2.25 2.25 0 0 1 14.75 18h-9.5A2.25 2.25 0 0 1 3 15.75v-1.5a.75.75 0 0 1 .75-.75Z" />
+              </svg>
+              {isGeneratingCard
+                ? "Creating Story Card…"
+                : cardSaved
+                  ? "Saved! Ready for Stories ✓"
+                  : "Download Story Card"}
+            </button>
+            {cardError && (
+              <p
+                role="alert"
+                className="mt-2 text-[12.5px] font-bold text-[#8f3542]"
+              >
+                {cardError}
+              </p>
+            )}
+
             {/* Collapsible Check Answers */}
             {correctAnswers && correctAnswers.length === quiz.questions.length && (
-              <div className="mt-5">
+              <div className="mt-3">
                 <button
                   type="button"
                   aria-expanded={showAnswers}
