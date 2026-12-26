@@ -439,7 +439,7 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
     try {
       const offset = leaderboard.length;
       const res = await fetch(
-        `/api/quiz/${encodeURIComponent(quizId)}?limit=20&offset=${offset}`,
+        `/api/quiz/${encodeURIComponent(quizId)}?limit=20&offset=${offset}&leaderboard_only=1`,
         { cache: "no-store" },
       );
       if (!res.ok) return;
@@ -467,9 +467,9 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
     leaderboardCountRef.current = Math.min(100, Math.max(20, leaderboard.length));
   }, [leaderboard.length]);
 
-  // Auto-refresh leaderboard every 15s while viewing results or creator board (only when tab is visible).
+  // Auto-refresh leaderboard every 30s while viewing the creator board (only when tab is visible).
   useEffect(() => {
-    if (stage !== "creator_view" && stage !== "result") return;
+    if (stage !== "creator_view") return;
     let active = true;
 
     const pullLatest = async () => {
@@ -477,7 +477,7 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
       try {
         const limit = leaderboardCountRef.current;
         const res = await fetch(
-          `/api/quiz/${encodeURIComponent(quizId)}?limit=${limit}&offset=0`,
+          `/api/quiz/${encodeURIComponent(quizId)}?limit=${limit}&offset=0&leaderboard_only=1`,
           { cache: "no-store" },
         );
         if (!res.ok || !active) return;
@@ -499,7 +499,7 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
 
     const intervalId = window.setInterval(() => {
       void pullLatest();
-    }, 15000);
+    }, 30000);
 
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") {
@@ -658,9 +658,10 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
           className="animate-stage-in flex flex-1 flex-col gap-4 pb-6"
         >
           <div className="story-card rounded-[28px] p-6 text-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-lip/55 bg-gold-soft px-3.5 py-1 text-[12px] font-extrabold text-cocoa uppercase tracking-[0.06em]">
-              <StarIcon className="h-3.5 w-3.5 text-gold-lip" />
-              Your Quiz
+            <span className="rank-badge-frame bg-gold-lip/65">
+              <span className="rank-badge-inner bg-gold-soft text-[12px] font-extrabold text-cocoa uppercase tracking-[0.06em]">
+                Your Quiz
+              </span>
             </span>
 
             <h1 className="font-display mt-3.5 text-[28px] leading-[1.15] font-bold text-cocoa">
@@ -963,7 +964,7 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
                       {isSelected ? "✓" : String.fromCharCode(65 + idx)}
                     </span>
                     <span className="text-[16px] leading-snug font-bold text-cocoa">
-                      {opt}
+                      {personalizeQuestion(opt, quiz.creator_name)}
                     </span>
                   </button>
                 );
@@ -1145,7 +1146,10 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
                               <span>
                                 You picked:{" "}
                                 {picked !== null && picked !== undefined
-                                  ? q.options[picked]
+                                  ? personalizeQuestion(
+                                      q.options[picked] ?? "",
+                                      quiz.creator_name,
+                                    )
                                   : "—"}
                               </span>
                             </div>
@@ -1153,7 +1157,13 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
                             {!isRight && (
                               <div className="flex items-start gap-2 rounded-xl border border-[#4b9a6b] bg-[#d9efe0] px-3 py-2 text-[#1f5c3a]">
                                 <span aria-hidden="true">✓</span>
-                                <span>Right answer: {q.options[correct]}</span>
+                                <span>
+                                  Right answer:{" "}
+                                  {personalizeQuestion(
+                                    q.options[correct] ?? "",
+                                    quiz.creator_name,
+                                  )}
+                                </span>
                               </div>
                             )}
                           </div>

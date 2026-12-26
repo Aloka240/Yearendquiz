@@ -9,12 +9,16 @@ import { playScorecardRevealSound } from "@/utils/celebrationSound";
 
 interface QuizData {
   id: string;
-  creator_name: string;
-  questions: PublicQuestion[];
+  creator_name?: string;
+  questions?: PublicQuestion[];
   leaderboard: LeaderboardEntry[];
   leaderboard_total?: number;
   show_play_count?: boolean;
   has_more?: boolean;
+  my_rank?: {
+    rank: number;
+    entry: LeaderboardEntry;
+  };
 }
 
 interface SavedResult {
@@ -104,6 +108,10 @@ export default function LeaderboardPageClient({
   const [hasMore, setHasMore] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [savedResult, setSavedResult] = useState<SavedResult | null>(null);
+  const [myRank, setMyRank] = useState<{
+    rank: number;
+    entry: LeaderboardEntry;
+  } | null>(null);
   const [isCreator, setIsCreator] = useState(false);
   const [myRowOffscreen, setMyRowOffscreen] = useState(false);
   const revealedSoundRef = useRef(false);
@@ -118,8 +126,12 @@ export default function LeaderboardPageClient({
 
     async function load() {
       try {
+        const localSaved = readSavedResult(quizId);
+        const attemptParam = localSaved?.attemptId
+          ? `&attempt_id=${encodeURIComponent(localSaved.attemptId)}`
+          : "";
         const res = await fetch(
-          `/api/quiz/${encodeURIComponent(quizId)}?limit=20&offset=0`,
+          `/api/quiz/${encodeURIComponent(quizId)}?limit=20&offset=0${attemptParam}`,
           { cache: "no-store" },
         );
         if (!active) return;
@@ -135,7 +147,7 @@ export default function LeaderboardPageClient({
           return;
         }
 
-        setCreatorName(data.creator_name);
+        setCreatorName(data.creator_name ?? "");
         setTotalQuestions(data.questions?.length || 10);
         setEntries(data.leaderboard);
         setTotalCount(
@@ -145,7 +157,8 @@ export default function LeaderboardPageClient({
         );
         setShowPlayCount(Boolean(data.show_play_count));
         setHasMore(Boolean(data.has_more));
-        setSavedResult(readSavedResult(quizId));
+        setMyRank(data.my_rank ?? null);
+        setSavedResult(localSaved);
         setIsCreator(isSavedCreatorQuiz(quizId));
         setStatus("ready");
         if (!revealedSoundRef.current) {
@@ -202,7 +215,7 @@ export default function LeaderboardPageClient({
     setIsLoadingMore(true);
     try {
       const res = await fetch(
-        `/api/quiz/${encodeURIComponent(quizId)}?limit=20&offset=${entries.length}`,
+        `/api/quiz/${encodeURIComponent(quizId)}?limit=20&offset=${entries.length}&leaderboard_only=1`,
         { cache: "no-store" },
       );
       if (!res.ok) return;
@@ -225,7 +238,7 @@ export default function LeaderboardPageClient({
     }
   };
 
-  // Auto-refresh every 15s while tab is visible.
+  // Auto-refresh every 30s while tab is visible.
   useEffect(() => {
     if (status !== "ready") return;
     let active = true;
@@ -233,8 +246,11 @@ export default function LeaderboardPageClient({
     const pull = async () => {
       if (document.visibilityState !== "visible") return;
       try {
+        const attemptParam = savedResult?.attemptId
+          ? `&attempt_id=${encodeURIComponent(savedResult.attemptId)}`
+          : "";
         const res = await fetch(
-          `/api/quiz/${encodeURIComponent(quizId)}?limit=${countRef.current}&offset=0`,
+          `/api/quiz/${encodeURIComponent(quizId)}?limit=${countRef.current}&offset=0&leaderboard_only=1${attemptParam}`,
           { cache: "no-store" },
         );
         if (!res.ok || !active) return;
@@ -248,13 +264,14 @@ export default function LeaderboardPageClient({
             setShowPlayCount(data.show_play_count);
           }
           setHasMore(Boolean(data.has_more));
+          setMyRank(data.my_rank ?? null);
         }
       } catch {
         // Ignore transient polling hiccups.
       }
     };
 
-    const id = window.setInterval(() => void pull(), 15000);
+    const id = window.setInterval(() => void pull(), 30000);
     const onVis = () => {
       if (document.visibilityState === "visible") void pull();
     };
@@ -264,7 +281,7 @@ export default function LeaderboardPageClient({
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [status, quizId]);
+  }, [status, quizId, savedResult?.attemptId]);
 
   const handleJumpToMe = () => {
     document
@@ -275,7 +292,12 @@ export default function LeaderboardPageClient({
   const rankStatus =
     savedResult && highlightIndex !== -1
       ? getRankStatus(entries, highlightIndex, totalCount)
-      : null;
+      : myRank
+        ? {
+            text: `You're #${myRank.rank} of ${totalCount}`,
+            tone: "mid" as const,
+          }
+        : null;
 
   const ctaLabel = "Make Your Own Quiz";
 

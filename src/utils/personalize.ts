@@ -5,29 +5,36 @@ function toPossessive(name: string): string {
 }
 
 /**
- * Rewrites first-person phrasing in a quiz question into third-person
+ * Rewrites first-person phrasing in a quiz question or option into third-person
  * using the creator's name (e.g., "When is my birthday?" -> "When is Aloka's birthday?").
+ * Direct quotes wrapped in "..." are preserved verbatim.
  */
 export function personalizeQuestion(
-  question: string,
+  text: string,
   creatorName: string,
 ): string {
   const name = creatorName.trim();
-  if (!name || !question) return question;
+  if (!name || !text) return text;
 
   const possessive = toPossessive(name);
 
   // Use tokens so replacing earlier patterns can never double-replace inside a name
-  // that happens to contain "I", "me", "my", etc.
+  // that happens to contain "I", "me", "my", etc., and preserve quoted speech.
   const NAME_TOKEN = "\u0000NAME\u0000";
   const POSS_TOKEN = "\u0000POSS\u0000";
+  const quotedSegments: string[] = [];
+
+  const withProtectedQuotes = text.replace(/"[^"]*"/g, (quoted) => {
+    const idx = quotedSegments.push(quoted) - 1;
+    return `\u0000QUOTE_${idx}\u0000`;
+  });
 
   const matchCase = (matched: string, replacement: string) =>
     matched[0] === matched[0]?.toUpperCase()
       ? replacement[0].toUpperCase() + replacement.slice(1)
       : replacement;
 
-  const transformed = question
+  const transformed = withProtectedQuotes
     // Contractions & verb agreement phrases first (longest / most specific)
     .replace(/\bI['’]m\b/gi, `${NAME_TOKEN} is`)
     .replace(/\bI['’]ve\b/gi, `${NAME_TOKEN} has`)
@@ -50,5 +57,6 @@ export function personalizeQuestion(
 
   return transformed
     .replaceAll(POSS_TOKEN, possessive)
-    .replaceAll(NAME_TOKEN, name);
+    .replaceAll(NAME_TOKEN, name)
+    .replace(/\u0000QUOTE_(\d+)\u0000/g, (_, idx) => quotedSegments[Number(idx)] ?? "");
 }

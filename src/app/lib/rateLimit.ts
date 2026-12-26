@@ -6,12 +6,28 @@ interface RateLimitBucket {
 const buckets = new Map<string, RateLimitBucket>();
 const MAX_BUCKETS = 5000;
 
+function sanitizeIp(raw: string): string {
+  const cleaned = raw.trim().slice(0, 64);
+  return cleaned || "unknown";
+}
+
 function getClientIp(request: Request): string {
+  // Prefer platform-set single-value headers over client-modifiable x-forwarded-for.
+  const cfIp = request.headers.get("cf-connecting-ip");
+  if (cfIp) return sanitizeIp(cfIp);
+
+  const vercelIp = request.headers.get("x-vercel-forwarded-for");
+  if (vercelIp) return sanitizeIp(vercelIp.split(",")[0] ?? "");
+
+  const realIp = request.headers.get("x-real-ip");
+  if (realIp) return sanitizeIp(realIp);
+
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
-    return forwarded.split(",")[0]?.trim() || "unknown";
+    return sanitizeIp(forwarded.split(",")[0] ?? "");
   }
-  return request.headers.get("x-real-ip")?.trim() || "unknown";
+
+  return "unknown";
 }
 
 function pruneExpired(now: number) {

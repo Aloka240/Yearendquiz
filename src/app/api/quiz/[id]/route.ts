@@ -11,15 +11,22 @@ import type {
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
+const QUIZ_ID_REGEX = /^[A-Za-z0-9_-]{4,32}$/;
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
+  const cleanId = id?.trim() ?? "";
 
-  if (!id || !id.trim()) {
+  if (!cleanId) {
     return NextResponse.json({ error: "Quiz ID is required." }, { status: 400 });
+  }
+  if (!QUIZ_ID_REGEX.test(cleanId)) {
+    return NextResponse.json({ error: "Quiz not found." }, { status: 404 });
   }
 
   const configError = getSupabaseConfigError();
@@ -29,6 +36,9 @@ export async function GET(
   }
 
   const { searchParams } = new URL(request.url);
+  const leaderboardOnly = searchParams.get("leaderboard_only") === "1";
+  const rawAttemptId = searchParams.get("attempt_id")?.trim() ?? "";
+  const attemptId = UUID_REGEX.test(rawAttemptId) ? rawAttemptId : "";
   const rawLimit = Number(searchParams.get("limit"));
   const rawOffset = Number(searchParams.get("offset"));
   const limit =
@@ -38,35 +48,58 @@ export async function GET(
   const offset =
     Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0;
 
-  const { data: quiz, error: quizError } = await supabaseAdmin
-    .from("quizzes")
-    .select("id, creator_name, questions")
-    .eq("id", id)
-    .single();
+  let creatorName = "";
+  let publicQuestions: PublicQuestion[] | undefined;
 
-  if (quizError) {
-    if (quizError.code === "PGRST116") {
+  if (leaderboardOnly) {
+    const { data: quiz, error: quizError } = await supabaseAdmin
+      .from("quizzes")
+      .select("id")
+      .eq("id", cleanId)
+      .single();
+
+    if (quizError || !quiz) {
+      if (quizError?.code === "PGRST116" || !quiz) {
+        return NextResponse.json({ error: "Quiz not found." }, { status: 404 });
+      }
+      console.error("Error verifying quiz:", quizError);
+      return NextResponse.json(
+        { error: "Failed to fetch leaderboard." },
+        { status: 500 },
+      );
+    }
+  } else {
+    const { data: quiz, error: quizError } = await supabaseAdmin
+      .from("quizzes")
+      .select("id, creator_name, questions")
+      .eq("id", cleanId)
+      .single();
+
+    if (quizError) {
+      if (quizError.code === "PGRST116") {
+        return NextResponse.json({ error: "Quiz not found." }, { status: 404 });
+      }
+      console.error("Error fetching quiz:", quizError);
+      return NextResponse.json(
+        { error: "Failed to fetch quiz." },
+        { status: 500 },
+      );
+    }
+
+    if (!quiz) {
       return NextResponse.json({ error: "Quiz not found." }, { status: 404 });
     }
-    console.error("Error fetching quiz:", quizError);
-    return NextResponse.json(
-      { error: "Failed to fetch quiz." },
-      { status: 500 },
+
+    creatorName = quiz.creator_name;
+    const rawQuestions = (quiz.questions ?? []) as QuizQuestion[];
+    publicQuestions = rawQuestions.map(
+      ({ id: questionId, question, options }) => ({
+        id: questionId,
+        question,
+        options,
+      }),
     );
   }
-
-  if (!quiz) {
-    return NextResponse.json({ error: "Quiz not found." }, { status: 404 });
-  }
-
-  const rawQuestions = (quiz.questions ?? []) as QuizQuestion[];
-  const publicQuestions: PublicQuestion[] = rawQuestions.map(
-    ({ id: questionId, question, options }) => ({
-      id: questionId,
-      question,
-      options,
-    }),
-  );
 
   const {
     data: leaderboard,
@@ -75,7 +108,7 @@ export async function GET(
   } = await supabaseAdmin
     .from("attempts")
     .select("id, player_name, score, created_at", { count: "exact" })
-    .eq("quiz_id", id)
+    .eq("quiz_id", cleanId)
     .order("score", { ascending: false })
     .order("created_at", { ascending: true })
     .range(offset, offset + limit - 1);
@@ -93,15 +126,51 @@ export async function GET(
   const hasMore = offset + entries.length < totalCount;
   const showPlayCount = totalCount > 5;
 
+  // Resolve exact rank for the viewer's own attempt if it fell outside this page slice.
+  let myRank: { rank: number; entry: LeaderboardEntry } | null = null;
+  if (attemptId && !entries.some((e) => e.id === attemptId)) {
+    const { data: ownAttempt } = await supabaseAdmin
+      .from("attempts")
+      .select("id, player_name, score, created_at")
+      .eq("id", attemptId)
+      .eq("quiz_id", cleanId)
+      .maybeSingle();
+
+    if (ownAttempt) {
+      const [{ count: higherCount }, { count: earlierTieCount }] =
+        await Promise.all([
+          supabaseAdmin
+            .from("attempts")
+            .select("id", { count: "exact", head: true })
+            .eq("quiz_id", cleanId)
+            .gt("score", ownAttempt.score),
+          supabaseAdmin
+            .from("attempts")
+            .select("id", { count: "exact", head: true })
+            .eq("quiz_id", cleanId)
+            .eq("score", ownAttempt.score)
+            .lt("created_at", ownAttempt.created_at),
+        ]);
+
+      const rank = 1 + (higherCount ?? 0) + (earlierTieCount ?? 0);
+      myRank = {
+        rank,
+        entry: ownAttempt as LeaderboardEntry,
+      };
+    }
+  }
+
   return NextResponse.json(
     {
-      id: quiz.id,
-      creator_name: quiz.creator_name,
-      questions: publicQuestions,
+      id: cleanId,
+      ...(leaderboardOnly
+        ? {}
+        : { creator_name: creatorName, questions: publicQuestions }),
       leaderboard: entries,
       leaderboard_total: totalCount,
       show_play_count: showPlayCount,
       has_more: hasMore,
+      ...(myRank ? { my_rank: myRank } : {}),
     },
     {
       headers: {
