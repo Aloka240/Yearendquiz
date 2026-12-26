@@ -11,20 +11,54 @@ function sanitizeIp(raw: string): string {
   return cleaned || "unknown";
 }
 
+/**
+ * Collapses IPv6 addresses to their /64 prefix so mobile carriers rotating
+ * host interface identifiers cannot trivially bypass per-IP rate limits.
+ */
+function normalizeIpKey(ip: string): string {
+  if (!ip || ip === "unknown" || !ip.includes(":")) {
+    return ip;
+  }
+
+  // Strip zone IDs if any (e.g. fe80::1%eth0)
+  const noZone = ip.split("%")[0] ?? ip;
+
+  // Preserve IPv4-mapped IPv6 addresses (e.g. ::ffff:192.0.2.1)
+  if (noZone.includes(".")) {
+    const lastColon = noZone.lastIndexOf(":");
+    return lastColon !== -1 ? noZone.slice(lastColon + 1) : noZone;
+  }
+
+  const [head, tail] = noZone.split("::");
+  const headParts = head ? head.split(":").filter(Boolean) : [];
+  const tailParts = tail ? tail.split(":").filter(Boolean) : [];
+  const missing = Math.max(0, 8 - (headParts.length + tailParts.length));
+  const full = [
+    ...headParts,
+    ...new Array<string>(missing).fill("0"),
+    ...tailParts,
+  ]
+    .slice(0, 8)
+    .map((h) => h.padStart(4, "0").toLowerCase());
+
+  if (full.length < 4) return noZone.toLowerCase();
+  return `${full.slice(0, 4).join(":")}/64`;
+}
+
 function getClientIp(request: Request): string {
   // Prefer platform-set single-value headers over client-modifiable x-forwarded-for.
   const cfIp = request.headers.get("cf-connecting-ip");
-  if (cfIp) return sanitizeIp(cfIp);
+  if (cfIp) return normalizeIpKey(sanitizeIp(cfIp));
 
   const vercelIp = request.headers.get("x-vercel-forwarded-for");
-  if (vercelIp) return sanitizeIp(vercelIp.split(",")[0] ?? "");
+  if (vercelIp) return normalizeIpKey(sanitizeIp(vercelIp.split(",")[0] ?? ""));
 
   const realIp = request.headers.get("x-real-ip");
-  if (realIp) return sanitizeIp(realIp);
+  if (realIp) return normalizeIpKey(sanitizeIp(realIp));
 
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
-    return sanitizeIp(forwarded.split(",")[0] ?? "");
+    return normalizeIpKey(sanitizeIp(forwarded.split(",")[0] ?? ""));
   }
 
   return "unknown";
@@ -121,10 +155,17 @@ async function checkUpstashRateLimit(
 
 export async function checkRateLimit(
   request: Request,
-  options: { key: string; maxRequests: number; windowMs: number },
+  options: {
+    key: string;
+    maxRequests: number;
+    windowMs: number;
+    scope?: "ip" | "global";
+  },
 ): Promise<{ allowed: true } | { allowed: false; retryAfterSeconds: number }> {
-  const ip = getClientIp(request);
-  const bucketKey = `rl:${options.key}:${ip}`;
+  const bucketKey =
+    options.scope === "global"
+      ? `rl:${options.key}:global`
+      : `rl:${options.key}:${getClientIp(request)}`;
 
   const distributed = await checkUpstashRateLimit(
     bucketKey,

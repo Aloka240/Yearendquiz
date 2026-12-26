@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { QUIZ_ID_REGEX } from "@/app/lib/sanitize";
 import {
   getSupabaseConfigError,
   supabaseAdmin,
@@ -19,7 +20,7 @@ export async function generateMetadata({
   const fallbackDescription =
     "Take the 10-question friendship quiz and see where you rank on the leaderboard.";
 
-  if (!id || !id.trim() || getSupabaseConfigError()) {
+  if (!QUIZ_ID_REGEX.test(id?.trim() ?? "") || getSupabaseConfigError()) {
     return {
       title: fallbackTitle,
       description: fallbackDescription,

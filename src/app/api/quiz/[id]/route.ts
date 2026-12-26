@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { checkRateLimit } from "@/app/lib/rateLimit";
+import { QUIZ_ID_REGEX } from "@/app/lib/sanitize";
 import {
   getSupabaseConfigError,
   supabaseAdmin,
@@ -11,7 +13,6 @@ import type {
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
-const QUIZ_ID_REGEX = /^[A-Za-z0-9_-]{4,32}$/;
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -27,6 +28,21 @@ export async function GET(
   }
   if (!QUIZ_ID_REGEX.test(cleanId)) {
     return NextResponse.json({ error: "Quiz not found." }, { status: 404 });
+  }
+
+  const rateLimit = await checkRateLimit(request, {
+    key: "get-quiz",
+    maxRequests: 120,
+    windowMs: 60 * 1000,
+  });
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { error: "Too many requests. Please slow down." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rateLimit.retryAfterSeconds) },
+      },
+    );
   }
 
   const configError = getSupabaseConfigError();

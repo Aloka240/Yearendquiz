@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { nanoid } from "nanoid";
 import { checkRateLimit } from "@/app/lib/rateLimit";
+import { sanitizeUserText } from "@/app/lib/sanitize";
 import {
   getSupabaseConfigError,
   supabaseAdmin,
@@ -46,8 +47,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const creatorName =
-    typeof body.creator_name === "string" ? body.creator_name.trim() : "";
+  const creatorName = sanitizeUserText(body.creator_name);
   if (!creatorName) {
     return NextResponse.json(
       { error: "Creator name is required." },
@@ -82,8 +82,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const questionText =
-      typeof item.question === "string" ? item.question.trim() : "";
+    const questionText = sanitizeUserText(item.question);
     if (!questionText) {
       return NextResponse.json(
         { error: `Question ${i + 1} text is required.` },
@@ -108,8 +107,7 @@ export async function POST(request: Request) {
 
     const options: string[] = [];
     for (let j = 0; j < item.options.length; j++) {
-      const opt =
-        typeof item.options[j] === "string" ? item.options[j].trim() : "";
+      const opt = sanitizeUserText(item.options[j]);
       if (!opt) {
         return NextResponse.json(
           { error: `Question ${i + 1} option ${j + 1} cannot be empty.` },
@@ -159,10 +157,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: configError }, { status: 503 });
   }
 
-  // Retry nanoid(6) on rare primary-key collisions (PostgreSQL error 23505).
+  // Retry nanoid(8) on rare primary-key collisions (PostgreSQL error 23505).
   let lastError: { code?: string; message?: string } | null = null;
   for (let attempt = 0; attempt < MAX_ID_ATTEMPTS; attempt++) {
-    const id = nanoid(6);
+    const id = nanoid(8);
     const { error } = await supabaseAdmin.from("quizzes").insert({
       id,
       creator_name: creatorName,

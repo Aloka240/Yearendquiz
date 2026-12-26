@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { QUIZ_ID_REGEX } from "@/app/lib/sanitize";
 import {
   getSupabaseConfigError,
   supabaseAdmin,
@@ -18,14 +19,15 @@ export default async function OpenGraphImage({
 }) {
   const { id } = await params;
 
+  const cleanId = id?.trim() ?? "";
   let creatorName = "";
   let questionCount = 10;
 
-  if (id && id.trim() && !getSupabaseConfigError()) {
+  if (QUIZ_ID_REGEX.test(cleanId) && !getSupabaseConfigError()) {
     const { data: quiz } = await supabaseAdmin
       .from("quizzes")
       .select("creator_name, questions")
-      .eq("id", id)
+      .eq("id", cleanId)
       .maybeSingle();
 
     if (typeof quiz?.creator_name === "string") {
@@ -136,6 +138,11 @@ export default async function OpenGraphImage({
     ),
     {
       ...size,
+      headers: {
+        "Cache-Control": creatorName
+          ? "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400"
+          : "public, max-age=60, s-maxage=60",
+      },
     },
   );
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { checkRateLimit } from "@/app/lib/rateLimit";
+import { QUIZ_ID_REGEX, sanitizeUserText } from "@/app/lib/sanitize";
 import {
   getSupabaseConfigError,
   supabaseAdmin,
@@ -7,7 +8,6 @@ import {
 import type { LeaderboardEntry, QuizQuestion } from "@/types/quiz";
 
 const MAX_NAME_LENGTH = 32;
-const QUIZ_ID_REGEX = /^[A-Za-z0-9_-]{4,32}$/;
 
 function getPlayedCookieName(quizId: string): string {
   return `dq_played_${quizId}`;
@@ -67,6 +67,22 @@ export async function POST(
     );
   }
 
+  const quizBurstLimit = await checkRateLimit(request, {
+    key: `submit-quiz-target:${cleanId}`,
+    maxRequests: 150,
+    windowMs: 5 * 60 * 1000,
+    scope: "global",
+  });
+  if (!quizBurstLimit.allowed) {
+    return NextResponse.json(
+      { error: "This quiz is getting a lot of traffic right now. Try again shortly." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(quizBurstLimit.retryAfterSeconds) },
+      },
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -81,8 +97,7 @@ export async function POST(
     );
   }
 
-  const playerName =
-    typeof body.player_name === "string" ? body.player_name.trim() : "";
+  const playerName = sanitizeUserText(body.player_name);
   if (!playerName) {
     return NextResponse.json(
       { error: "Player name is required." },

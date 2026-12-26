@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { QUIZ_ID_REGEX } from "@/app/lib/sanitize";
 import {
   getSupabaseConfigError,
   supabaseAdmin,
@@ -16,11 +17,11 @@ export async function generateMetadata({
   const { id } = await params;
 
   let creatorName = "";
-  if (id && id.trim() && !getSupabaseConfigError()) {
+  if (QUIZ_ID_REGEX.test(id?.trim() ?? "") && !getSupabaseConfigError()) {
     const { data: quiz } = await supabaseAdmin
       .from("quizzes")
       .select("creator_name")
-      .eq("id", id)
+      .eq("id", id.trim())
       .maybeSingle();
     if (typeof quiz?.creator_name === "string") {
       creatorName = quiz.creator_name.trim();
