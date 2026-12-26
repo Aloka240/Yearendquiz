@@ -1,13 +1,37 @@
 import { NextResponse } from "next/server";
 import { nanoid } from "nanoid";
-import { supabaseAdmin } from "@/app/lib/superbaseAdmin";
+import { checkRateLimit } from "@/app/lib/rateLimit";
+import {
+  getSupabaseConfigError,
+  supabaseAdmin,
+} from "@/app/lib/supabaseAdmin";
 import type { QuizQuestion } from "@/types/quiz";
+
+const MAX_NAME_LENGTH = 32;
+const MAX_QUESTION_LENGTH = 140;
+const MAX_OPTION_LENGTH = 80;
+const MAX_ID_ATTEMPTS = 5;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
 export async function POST(request: Request) {
+  const rateLimit = await checkRateLimit(request, {
+    key: "create-quiz",
+    maxRequests: 10,
+    windowMs: 10 * 60 * 1000,
+  });
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { error: "Too many quizzes created recently. Please try again shortly." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rateLimit.retryAfterSeconds) },
+      },
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -27,6 +51,12 @@ export async function POST(request: Request) {
   if (!creatorName) {
     return NextResponse.json(
       { error: "Creator name is required." },
+      { status: 400 },
+    );
+  }
+  if (creatorName.length > MAX_NAME_LENGTH) {
+    return NextResponse.json(
+      { error: `Creator name must be ${MAX_NAME_LENGTH} characters or fewer.` },
       { status: 400 },
     );
   }
@@ -60,6 +90,14 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
+    if (questionText.length > MAX_QUESTION_LENGTH) {
+      return NextResponse.json(
+        {
+          error: `Question ${i + 1} must be ${MAX_QUESTION_LENGTH} characters or fewer.`,
+        },
+        { status: 400 },
+      );
+    }
 
     if (!Array.isArray(item.options) || item.options.length !== 4) {
       return NextResponse.json(
@@ -75,6 +113,14 @@ export async function POST(request: Request) {
       if (!opt) {
         return NextResponse.json(
           { error: `Question ${i + 1} option ${j + 1} cannot be empty.` },
+          { status: 400 },
+        );
+      }
+      if (opt.length > MAX_OPTION_LENGTH) {
+        return NextResponse.json(
+          {
+            error: `Question ${i + 1} option ${j + 1} must be ${MAX_OPTION_LENGTH} characters or fewer.`,
+          },
           { status: 400 },
         );
       }
@@ -107,21 +153,48 @@ export async function POST(request: Request) {
     });
   }
 
-  const id = nanoid(6);
-
-  const { error } = await supabaseAdmin.from("quizzes").insert({
-    id,
-    creator_name: creatorName,
-    questions,
-  });
-
-  if (error) {
-    console.error("Error creating quiz:", error);
-    return NextResponse.json(
-      { error: "Failed to save quiz." },
-      { status: 500 },
-    );
+  const configError = getSupabaseConfigError();
+  if (configError) {
+    console.error("Supabase config error:", configError);
+    return NextResponse.json({ error: configError }, { status: 503 });
   }
 
-  return NextResponse.json({ id }, { status: 201 });
+  // Retry nanoid(6) on rare primary-key collisions (PostgreSQL error 23505).
+  let lastError: { code?: string; message?: string } | null = null;
+  for (let attempt = 0; attempt < MAX_ID_ATTEMPTS; attempt++) {
+    const id = nanoid(6);
+    const { error } = await supabaseAdmin.from("quizzes").insert({
+      id,
+      creator_name: creatorName,
+      questions,
+    });
+
+    if (!error) {
+      return NextResponse.json({ id }, { status: 201 });
+    }
+
+    if (error.code === "23505") {
+      lastError = error;
+      continue;
+    }
+
+    console.error("Error creating quiz:", {
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    });
+    const message = error.message?.toLowerCase().includes("fetch failed")
+      ? "Could not reach Supabase. Double-check NEXT_PUBLIC_SUPABASE_URL in .env.local and restart the dev server."
+      : error.code === "42P01" || error.code === "PGRST205"
+        ? "Supabase table 'quizzes' does not exist yet."
+        : "Failed to save quiz.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+
+  console.error("Exhausted nanoid collision retries:", lastError);
+  return NextResponse.json(
+    { error: "Failed to generate a unique quiz ID. Please try again." },
+    { status: 500 },
+  );
 }

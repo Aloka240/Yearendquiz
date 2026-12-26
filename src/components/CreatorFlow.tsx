@@ -5,23 +5,25 @@ import Link from "next/link";
 import { BONUS_QUESTIONS, DEFAULT_QUESTIONS } from "@/data/questionBank";
 import type { PublicQuestion, QuizQuestion } from "@/types/quiz";
 
-const STORAGE_KEY = "friendship_quiz_2026_last_id";
+import WavingSnowman from "@/components/WavingSnowman";
+import {
+  buildQuizShareUrl,
+  buildWhatsAppHref,
+  copyTextToClipboard,
+  getSavedQuizzesRawSnapshot,
+  markCreatedQuiz,
+  parseSavedQuizzesSnapshot,
+  shareToInstagram,
+  type SavedQuizSummary,
+} from "@/utils/share";
 
 function subscribeToSavedQuiz(callback: () => void) {
   window.addEventListener("storage", callback);
   return () => window.removeEventListener("storage", callback);
 }
 
-function getSavedQuizSnapshot(): string | null {
-  try {
-    return window.localStorage.getItem(STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function getSavedQuizServerSnapshot(): string | null {
-  return null;
+function getSavedQuizzesServerSnapshot(): string {
+  return "[]";
 }
 
 type Stage = "intro" | "building" | "checkpoint" | "share";
@@ -90,11 +92,13 @@ export default function CreatorFlow() {
   const [stage, setStage] = useState<Stage>("intro");
   const [creatorName, setCreatorName] = useState("");
   const [nameError, setNameError] = useState("");
-  const storedQuizId = useSyncExternalStore(
+  const savedQuizzesRaw = useSyncExternalStore(
     subscribeToSavedQuiz,
-    getSavedQuizSnapshot,
-    getSavedQuizServerSnapshot,
+    getSavedQuizzesRawSnapshot,
+    getSavedQuizzesServerSnapshot,
   );
+  const [sessionQuizzes, setSessionQuizzes] = useState<SavedQuizSummary[]>([]);
+  const [showAllSaved, setShowAllSaved] = useState(false);
 
   const [questions, setQuestions] = useState<DraftQuestion[]>(() =>
     toDrafts(DEFAULT_QUESTIONS),
@@ -109,14 +113,28 @@ export default function CreatorFlow() {
   const [createdId, setCreatedId] = useState<string | null>(null);
   const [shareUrl, setShareUrl] = useState("");
   const [copied, setCopied] = useState(false);
+  const [igFeedback, setIgFeedback] = useState(false);
+  const [copiedQuizId, setCopiedQuizId] = useState<string | null>(null);
 
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const igTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const introCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const questionInputRef = useRef<HTMLTextAreaElement | null>(null);
-  const savedQuizId = createdId ?? storedQuizId;
+
+  const storedQuizzes = parseSavedQuizzesSnapshot(savedQuizzesRaw);
+  const savedQuizzes: SavedQuizSummary[] = [
+    ...sessionQuizzes,
+    ...storedQuizzes.filter(
+      (s) => !sessionQuizzes.some((cur) => cur.id === s.id),
+    ),
+  ];
+  const latestSavedQuiz = savedQuizzes[0] ?? null;
 
   useEffect(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (igTimerRef.current) clearTimeout(igTimerRef.current);
+      if (introCopyTimerRef.current) clearTimeout(introCopyTimerRef.current);
     };
   }, []);
 
@@ -341,14 +359,19 @@ export default function CreatorFlow() {
       }
 
       const id = data.id;
-      const url = `${window.location.origin}/q/${id}`;
+      const url = buildQuizShareUrl(id);
+      const trimmedName = creatorName.trim();
       setCreatedId(id);
       setShareUrl(url);
-      try {
-        window.localStorage.setItem(STORAGE_KEY, id);
-      } catch {
-        // Ignore storage errors.
-      }
+      markCreatedQuiz(id, trimmedName);
+      setSessionQuizzes((prev) => [
+        {
+          id,
+          creatorName: trimmedName,
+          createdAt: new Date().toISOString(),
+        },
+        ...prev.filter((q) => q.id !== id),
+      ]);
       setStage("share");
       setTransitionKey((k) => k + 1);
     } catch {
@@ -361,27 +384,7 @@ export default function CreatorFlow() {
 
   const handleCopyLink = async () => {
     if (!shareUrl) return;
-    let didCopy = false;
-
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      didCopy = true;
-    } catch {
-      const textarea = document.createElement("textarea");
-      textarea.value = shareUrl;
-      textarea.style.position = "fixed";
-      textarea.style.opacity = "0";
-      document.body.appendChild(textarea);
-      textarea.focus();
-      textarea.select();
-      try {
-        didCopy = document.execCommand("copy");
-      } catch {
-        didCopy = false;
-      }
-      document.body.removeChild(textarea);
-    }
-
+    const didCopy = await copyTextToClipboard(shareUrl);
     if (didCopy) {
       setCopied(true);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
@@ -389,11 +392,31 @@ export default function CreatorFlow() {
     }
   };
 
-  const whatsappHref = shareUrl
-    ? `https://wa.me/?text=${encodeURIComponent(
-        `I made a friendship quiz for 2026! Think you actually know me? Take it & see where you land:\n${shareUrl}`,
-      )}`
-    : "#";
+  const handleCopySavedLink = async (quizId: string) => {
+    const didCopy = await copyTextToClipboard(buildQuizShareUrl(quizId));
+    if (didCopy) {
+      setCopiedQuizId(quizId);
+      if (introCopyTimerRef.current) clearTimeout(introCopyTimerRef.current);
+      introCopyTimerRef.current = setTimeout(() => setCopiedQuizId(null), 2200);
+    }
+  };
+
+  const handleShareSavedWhatsApp = (quizId: string) => {
+    const url = buildWhatsAppHref(buildQuizShareUrl(quizId));
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  const handleShareInstagram = async () => {
+    if (!shareUrl) return;
+    const outcome = await shareToInstagram(shareUrl, creatorName.trim());
+    if (outcome === "copied") {
+      setIgFeedback(true);
+      if (igTimerRef.current) clearTimeout(igTimerRef.current);
+      igTimerRef.current = setTimeout(() => setIgFeedback(false), 3000);
+    }
+  };
+
+  const whatsappHref = shareUrl ? buildWhatsAppHref(shareUrl) : "#";
 
   const handleStartFresh = () => {
     setQuestions(toDrafts(DEFAULT_QUESTIONS));
@@ -450,42 +473,7 @@ export default function CreatorFlow() {
         >
           <div className="story-card rounded-[28px] p-6 sm:p-7">
             <div className="mb-5 text-center">
-              <div
-                aria-hidden="true"
-                className="animate-bob mx-auto mb-3.5 flex h-16 w-16 items-center justify-center rounded-[22px] bg-gold-soft/90 ring-2 ring-gold-lip/55"
-              >
-                <svg viewBox="0 0 64 64" className="h-12 w-12" fill="none">
-                  <circle cx="11" cy="14" r="2.2" fill="#c9737b" />
-                  <circle cx="53" cy="17" r="2.6" fill="#7da6c2" />
-                  <path
-                    d="M52 44l1.2 2.8 2.8 1.2-2.8 1.2L52 52l-1.2-2.8L48 48l2.8-1.2L52 44z"
-                    fill="#d8b26e"
-                  />
-                  <path
-                    d="M32 8.5c1.6 0 3 .9 3.7 2.4l4.8 9.8 10.8 1.5c3.3.5 4.6 4.5 2.2 6.8l-7.8 7.5 1.8 10.7c.6 3.3-2.9 5.8-5.9 4.2L32 46.3l-9.6 5.1c-3 1.6-6.5-.9-5.9-4.2l1.8-10.7-7.8-7.5c-2.4-2.3-1.1-6.3 2.2-6.8l10.8-1.5 4.8-9.8c.7-1.5 2.1-2.4 3.7-2.4Z"
-                    fill="#d8b26e"
-                    stroke="#9e7939"
-                    strokeWidth="1.6"
-                  />
-                  <path
-                    d="M23.5 22.8c1.4-2.2 3.3-3.5 5.4-4"
-                    stroke="#f2e7d8"
-                    strokeWidth="2.8"
-                    strokeLinecap="round"
-                    opacity="0.7"
-                  />
-                  <circle cx="26.5" cy="31" r="2.3" fill="#2b1217" />
-                  <circle cx="37.5" cy="31" r="2.3" fill="#2b1217" />
-                  <circle cx="22.8" cy="34.2" r="2.6" fill="#c45c66" opacity="0.65" />
-                  <circle cx="41.2" cy="34.2" r="2.6" fill="#c45c66" opacity="0.65" />
-                  <path
-                    d="M27.8 35.8c1.2 1.8 2.6 2.5 4.2 2.5s3-.7 4.2-2.5"
-                    stroke="#2b1217"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </div>
+              <WavingSnowman />
               <h1 className="font-display text-[26px] leading-[1.18] font-semibold text-cocoa">
                 Who really knows you best?
               </h1>
@@ -499,7 +487,7 @@ export default function CreatorFlow() {
               <div>
                 <label
                   htmlFor="creator-name"
-                  className="mb-1.5 block text-[13.5px] font-bold text-cocoa"
+                  className="mb-1.5 block text-[14.5px] font-bold text-cocoa"
                 >
                   Write your name
                 </label>
@@ -540,10 +528,10 @@ export default function CreatorFlow() {
             </p>
           </div>
 
-          {savedQuizId && (
-            <div className="mt-5 flex justify-center">
+          {latestSavedQuiz && (
+            <div className="mt-5 flex flex-col items-center gap-2.5">
               <Link
-                href={`/q/${savedQuizId}`}
+                href={`/q/${latestSavedQuiz.id}?view=creator`}
                 className="inline-flex items-center gap-2 rounded-full border-2 border-snow/25 bg-cranberry-deep/75 px-4 py-2.5 text-[13.5px] font-bold text-snow transition hover:border-gold hover:text-gold"
               >
                 <span
@@ -553,6 +541,65 @@ export default function CreatorFlow() {
                 View My Quiz Leaderboard
                 <span aria-hidden="true">→</span>
               </Link>
+
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleCopySavedLink(latestSavedQuiz.id)}
+                  className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-[12px] font-bold transition ${
+                    copiedQuizId === latestSavedQuiz.id
+                      ? "border-gold/70 bg-gold/20 text-gold"
+                      : "border-snow/20 bg-cranberry-deep/55 text-ribbon hover:border-snow/40 hover:text-snow"
+                  }`}
+                >
+                  {copiedQuizId === latestSavedQuiz.id ? "✓ Copied!" : "Copy Link"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleShareSavedWhatsApp(latestSavedQuiz.id)}
+                  className="cursor-pointer rounded-full border border-gold/35 bg-cranberry-deep/55 px-3.5 py-1.5 text-[12px] font-bold text-gold transition hover:border-gold hover:bg-gold/15"
+                >
+                  Share on WhatsApp
+                </button>
+                {savedQuizzes.length > 1 && (
+                  <button
+                    type="button"
+                    aria-expanded={showAllSaved}
+                    onClick={() => setShowAllSaved((prev) => !prev)}
+                    className="cursor-pointer rounded-full border border-snow/20 bg-cranberry-deep/55 px-3.5 py-1.5 text-[12px] font-bold text-ribbon transition hover:border-gold/50 hover:text-gold"
+                  >
+                    My Quizzes ({savedQuizzes.length}) {showAllSaved ? "▲" : "▼"}
+                  </button>
+                )}
+              </div>
+
+              {showAllSaved && savedQuizzes.length > 1 && (
+                <div className="mt-1 w-full rounded-2xl border border-snow/15 bg-cranberry-deep/70 p-3 space-y-2">
+                  {savedQuizzes.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 rounded-xl bg-cranberry/70 px-3 py-2"
+                    >
+                      <Link
+                        href={`/q/${item.id}?view=creator`}
+                        className="min-w-0 truncate text-[13px] font-bold text-snow hover:text-gold"
+                      >
+                        {item.creatorName}
+                        <span className="ml-1.5 font-mono text-[11px] font-normal text-ribbon/75">
+                          /{item.id}
+                        </span>
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopySavedLink(item.id)}
+                        className="shrink-0 cursor-pointer rounded-full border border-snow/20 px-2.5 py-1 text-[11px] font-bold text-gold hover:border-gold"
+                      >
+                        {copiedQuizId === item.id ? "Copied!" : "Copy"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -857,17 +904,23 @@ export default function CreatorFlow() {
               leaderboard fill up.
             </p>
 
-            {/* Share URL box */}
-            <div className="mt-5 rounded-2xl border-2 border-snow-border bg-snow-warm p-3.5 text-left">
-              <span className="mb-1 block text-[11px] font-extrabold tracking-[0.1em] text-cocoa-muted uppercase">
-                Your share link
+            {/* Clickable Share URL box */}
+            <Link
+              href={`/q/${createdId}`}
+              className="group mt-5 block rounded-2xl border-2 border-snow-border bg-snow-warm p-3.5 text-left transition hover:border-[#8f3542] hover:bg-[#f7ede2]"
+            >
+              <span className="mb-1 flex items-center justify-between text-[11px] font-extrabold tracking-[0.1em] text-cocoa-muted uppercase">
+                <span>Your share link</span>
+                <span className="text-[#8f3542] transition group-hover:translate-x-0.5">
+                  Open →
+                </span>
               </span>
-              <p className="break-all font-mono text-[13.5px] font-bold text-cocoa">
+              <p className="break-all font-mono text-[13.5px] font-bold text-cocoa underline decoration-cocoa/30 underline-offset-2 group-hover:decoration-[#8f3542]">
                 {shareUrl}
               </p>
-            </div>
+            </Link>
 
-            <div className="mt-4 space-y-3.5">
+            <div className="mt-4 space-y-3">
               <button
                 type="button"
                 onClick={handleCopyLink}
@@ -888,11 +941,33 @@ export default function CreatorFlow() {
               >
                 Share on WhatsApp
               </a>
+
+              <button
+                type="button"
+                onClick={() => void handleShareInstagram()}
+                className="flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-snow-border bg-gradient-to-r from-[#8f3542] via-[#a6445d] to-[#c47a4c] px-6 font-display text-[17px] font-semibold text-[#fdf5eb] shadow-[0_5px_0_#5d1e27] transition hover:brightness-105 active:translate-y-[3px] active:shadow-[0_2px_0_#5d1e27]"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                  className="h-5 w-5"
+                >
+                  <rect x="3" y="3" width="18" height="18" rx="5" />
+                  <circle cx="12" cy="12" r="4" />
+                  <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+                </svg>
+                {igFeedback
+                  ? "Link copied! Paste on IG ✓"
+                  : "Share on Instagram"}
+              </button>
             </div>
 
             <div className="mt-6 flex flex-col items-center gap-2.5 border-t-2 border-snow-border pt-5">
               <Link
-                href={`/q/${createdId}`}
+                href={`/q/${createdId}?view=creator`}
                 className="inline-flex items-center gap-1.5 text-[14.5px] font-extrabold text-[#8f3542] transition hover:text-[#6e2430]"
               >
                 Open My Quiz &amp; Leaderboard

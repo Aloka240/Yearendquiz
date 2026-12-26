@@ -4,21 +4,48 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { LeaderboardEntry, PublicQuestion } from "@/types/quiz";
 import { downloadStoryCard } from "@/utils/storyCard";
+import { personalizeQuestion } from "@/utils/personalize";
+import {
+  playChampionSound,
+  playScorecardRevealSound,
+  unlockCelebrationAudio,
+} from "@/utils/celebrationSound";
+import LeaderboardPodium from "@/components/LeaderboardPodium";
+import {
+  buildQuizShareUrl,
+  buildWhatsAppHref,
+  copyTextToClipboard,
+  isSavedCreatorQuiz,
+  shareToInstagram,
+} from "@/utils/share";
 
 interface QuizData {
   id: string;
   creator_name: string;
   questions: PublicQuestion[];
   leaderboard: LeaderboardEntry[];
+  leaderboard_total?: number;
+  show_play_count?: boolean;
+  has_more?: boolean;
 }
 
 interface SavedResult {
+  attemptId?: string;
   score: number;
   total: number;
   playerName: string;
+  selectedAnswers?: number[];
+  correctAnswers?: number[];
 }
 
-type Stage = "loading" | "error" | "not_found" | "name_gate" | "playing" | "result";
+type Stage =
+  | "loading"
+  | "error"
+  | "not_found"
+  | "creator_view"
+  | "name_gate"
+  | "playing"
+  | "result";
 
 function StarIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
@@ -54,25 +81,32 @@ function getRankBadge(score: number, total: number): {
   if (pct <= 30) {
     return {
       label: "Do we even know each other?",
-      tagline: "Time to catch up before 2027.",
+      tagline: "time to catch up before 2027.",
     };
   }
   if (pct <= 60) {
     return {
       label: "Casual Friend",
-      tagline: "Solid vibes — room to climb the board.",
+      tagline: "solid vibes — room to climb the board.",
     };
   }
   if (pct <= 85) {
     return {
       label: "Real One",
-      tagline: "You actually pay attention.",
+      tagline: "you actually pay attention.",
     };
   }
   return {
     label: "2026 Inner Circle",
-    tagline: "Certified day one status.",
+    tagline: "certified day one status.",
   };
+}
+
+function isNumberArray(value: unknown): value is number[] {
+  return (
+    Array.isArray(value) &&
+    value.every((n) => typeof n === "number" && Number.isInteger(n))
+  );
 }
 
 function readSavedResult(quizId: string): SavedResult | null {
@@ -86,9 +120,16 @@ function readSavedResult(quizId: string): SavedResult | null {
       typeof parsed.playerName === "string"
     ) {
       return {
+        attemptId: typeof parsed.attemptId === "string" ? parsed.attemptId : undefined,
         score: parsed.score,
         total: parsed.total,
         playerName: parsed.playerName,
+        selectedAnswers: isNumberArray(parsed.selectedAnswers)
+          ? parsed.selectedAnswers
+          : undefined,
+        correctAnswers: isNumberArray(parsed.correctAnswers)
+          ? parsed.correctAnswers
+          : undefined,
       };
     }
     return null;
@@ -115,13 +156,24 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
   const [result, setResult] = useState<SavedResult | null>(null);
   const [correctAnswers, setCorrectAnswers] = useState<number[] | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [leaderboardTotal, setLeaderboardTotal] = useState(0);
+  const [showPlayCount, setShowPlayCount] = useState(false);
+  const [hasMoreLeaderboard, setHasMoreLeaderboard] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [showAnswers, setShowAnswers] = useState(false);
   const [isGeneratingCard, setIsGeneratingCard] = useState(false);
   const [cardSaved, setCardSaved] = useState(false);
   const [cardError, setCardError] = useState("");
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [igFeedback, setIgFeedback] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [shareUrl, setShareUrl] = useState("");
+  const [isCreatorOwner, setIsCreatorOwner] = useState(false);
 
   const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cardTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const igTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearAdvanceTimer = () => {
     if (advanceTimerRef.current) {
@@ -134,6 +186,8 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
     return () => {
       if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
       if (cardTimerRef.current) clearTimeout(cardTimerRef.current);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (igTimerRef.current) clearTimeout(igTimerRef.current);
     };
   }, []);
 
@@ -165,13 +219,46 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
 
         setQuiz(data);
         setLeaderboard(data.leaderboard ?? []);
+        setLeaderboardTotal(
+          typeof data.leaderboard_total === "number"
+            ? data.leaderboard_total
+            : (data.leaderboard?.length ?? 0),
+        );
+        setShowPlayCount(Boolean(data.show_play_count));
+        setHasMoreLeaderboard(Boolean(data.has_more));
         setSelectedAnswers(new Array(data.questions.length).fill(null));
+        setShareUrl(buildQuizShareUrl(data.id));
 
         const saved = readSavedResult(quizId);
+        const owner = isSavedCreatorQuiz(quizId);
+        const wantsCreatorView =
+          new URLSearchParams(window.location.search).get("view") === "creator";
+
+        setIsCreatorOwner(owner);
+
         if (saved) {
           setResult(saved);
           setPlayerName(saved.playerName);
+          if (
+            saved.selectedAnswers &&
+            saved.selectedAnswers.length === data.questions.length
+          ) {
+            setSelectedAnswers(saved.selectedAnswers);
+          }
+          if (
+            saved.correctAnswers &&
+            saved.correctAnswers.length === data.questions.length
+          ) {
+            setCorrectAnswers(saved.correctAnswers);
+          }
+        }
+
+        if (wantsCreatorView && owner) {
+          setStage("creator_view");
+        } else if (saved) {
           setStage("result");
+        } else if (owner) {
+          setStage("creator_view");
         } else {
           setStage("name_gate");
         }
@@ -251,6 +338,7 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
     }
 
     const cleanName = playerName.trim();
+    unlockCelebrationAudio();
     setIsSubmitting(true);
     try {
       const res = await fetch(
@@ -266,10 +354,14 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
       );
 
       const data = (await res.json().catch(() => null)) as {
+        attempt_id?: string;
         score?: number;
         total?: number;
         correct_answers?: number[];
         leaderboard?: LeaderboardEntry[];
+        leaderboard_total?: number;
+        show_play_count?: boolean;
+        has_more?: boolean;
         error?: string;
       } | null;
 
@@ -283,9 +375,13 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
       }
 
       const saved: SavedResult = {
+        attemptId:
+          typeof data.attempt_id === "string" ? data.attempt_id : undefined,
         score: data.score,
         total: data.total,
         playerName: cleanName,
+        selectedAnswers: selectedAnswers as number[],
+        correctAnswers: data.correct_answers ?? [],
       };
 
       try {
@@ -297,9 +393,17 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
       setResult(saved);
       setCorrectAnswers(data.correct_answers ?? null);
       setLeaderboard(data.leaderboard ?? []);
+      setLeaderboardTotal(
+        typeof data.leaderboard_total === "number"
+          ? data.leaderboard_total
+          : (data.leaderboard?.length ?? 0),
+      );
+      setShowPlayCount(Boolean(data.show_play_count));
+      setHasMoreLeaderboard(Boolean(data.has_more));
       setShowAnswers(false);
       setStage("result");
       setTransitionKey((k) => k + 1);
+      playChampionSound();
     } catch {
       setSubmitError("Lost connection for a sec — try checking again!");
     } finally {
@@ -307,15 +411,148 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
     }
   };
 
+  const handleCopyShareLink = async () => {
+    const url = shareUrl || buildQuizShareUrl(quizId);
+    const didCopy = await copyTextToClipboard(url);
+    if (didCopy) {
+      setCopiedLink(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopiedLink(false), 2200);
+    }
+  };
+
+  const handleRefreshLeaderboard = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      const limit = Math.min(100, Math.max(20, leaderboard.length));
+      const res = await fetch(
+        `/api/quiz/${encodeURIComponent(quizId)}?limit=${limit}&offset=0`,
+        { cache: "no-store" },
+      );
+      if (!res.ok) return;
+      const data = (await res.json().catch(() => null)) as QuizData | null;
+      if (data?.leaderboard) {
+        setLeaderboard(data.leaderboard);
+        if (typeof data.leaderboard_total === "number") {
+          setLeaderboardTotal(data.leaderboard_total);
+        }
+        if (typeof data.show_play_count === "boolean") {
+          setShowPlayCount(data.show_play_count);
+        }
+        setHasMoreLeaderboard(Boolean(data.has_more));
+      }
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  const handleLoadMoreLeaderboard = async () => {
+    if (isLoadingMore || !hasMoreLeaderboard) return;
+    setIsLoadingMore(true);
+    try {
+      const offset = leaderboard.length;
+      const res = await fetch(
+        `/api/quiz/${encodeURIComponent(quizId)}?limit=20&offset=${offset}`,
+        { cache: "no-store" },
+      );
+      if (!res.ok) return;
+      const data = (await res.json().catch(() => null)) as QuizData | null;
+      if (data?.leaderboard) {
+        setLeaderboard((prev) => {
+          const seenIds = new Set(prev.map((e) => e.id).filter(Boolean));
+          const fresh = data.leaderboard.filter(
+            (e) => !e.id || !seenIds.has(e.id),
+          );
+          return [...prev, ...fresh];
+        });
+        if (typeof data.leaderboard_total === "number") {
+          setLeaderboardTotal(data.leaderboard_total);
+        }
+        setHasMoreLeaderboard(Boolean(data.has_more));
+      }
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
+
+  const leaderboardCountRef = useRef(20);
+  useEffect(() => {
+    leaderboardCountRef.current = Math.min(100, Math.max(20, leaderboard.length));
+  }, [leaderboard.length]);
+
+  // Auto-refresh leaderboard every 15s while viewing results or creator board (only when tab is visible).
+  useEffect(() => {
+    if (stage !== "creator_view" && stage !== "result") return;
+    let active = true;
+
+    const pullLatest = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const limit = leaderboardCountRef.current;
+        const res = await fetch(
+          `/api/quiz/${encodeURIComponent(quizId)}?limit=${limit}&offset=0`,
+          { cache: "no-store" },
+        );
+        if (!res.ok || !active) return;
+        const data = (await res.json().catch(() => null)) as QuizData | null;
+        if (active && data?.leaderboard) {
+          setLeaderboard(data.leaderboard);
+          if (typeof data.leaderboard_total === "number") {
+            setLeaderboardTotal(data.leaderboard_total);
+          }
+          if (typeof data.show_play_count === "boolean") {
+            setShowPlayCount(data.show_play_count);
+          }
+          setHasMoreLeaderboard(Boolean(data.has_more));
+        }
+      } catch {
+        // Silently ignore transient polling errors.
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      void pullLatest();
+    }, 15000);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void pullLatest();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [stage, quizId]);
+
+  const handleShareInstagram = async () => {
+    const url = shareUrl || buildQuizShareUrl(quizId);
+    const outcome = await shareToInstagram(url, quiz?.creator_name);
+    if (outcome === "copied") {
+      setIgFeedback(true);
+      if (igTimerRef.current) clearTimeout(igTimerRef.current);
+      igTimerRef.current = setTimeout(() => setIgFeedback(false), 3000);
+    }
+  };
+
+  const whatsappHref = shareUrl
+    ? buildWhatsAppHref(shareUrl, quiz?.creator_name)
+    : "#";
+
   const badge = result ? getRankBadge(result.score, result.total) : null;
 
   const handleDownloadStoryCard = async () => {
     if (!quiz || !result || !badge || isGeneratingCard) return;
+    unlockCelebrationAudio();
+    playScorecardRevealSound();
     setCardError("");
     setIsGeneratingCard(true);
 
     try {
-      const shareLabel = `${window.location.host}/q/${quiz.id}`;
       await downloadStoryCard({
         playerName: result.playerName,
         creatorName: quiz.creator_name,
@@ -323,7 +560,6 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
         total: result.total,
         badgeLabel: badge.label,
         badgeTagline: badge.tagline,
-        shareLabel,
       });
       setCardSaved(true);
       if (cardTimerRef.current) clearTimeout(cardTimerRef.current);
@@ -342,16 +578,6 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
   const isFinalQuestion =
     totalQuestions > 0 && currentIndex === totalQuestions - 1;
   const currentSelection = selectedAnswers[currentIndex] ?? null;
-
-  // Highlight the matching leaderboard row for the current player.
-  const highlightIndex = result
-    ? leaderboard.findIndex(
-        (entry) =>
-          entry.player_name.trim().toLowerCase() ===
-            result.playerName.trim().toLowerCase() &&
-          entry.score === result.score,
-      )
-    : -1;
 
   return (
     <main className="relative mx-auto flex min-h-[100dvh] w-full max-w-[430px] flex-col px-4 py-6 sm:py-9">
@@ -439,6 +665,140 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
         </section>
       )}
 
+      {/* CREATOR VIEW: Direct Leaderboard + Re-Share */}
+      {stage === "creator_view" && quiz && (
+        <section
+          key={`creator-${transitionKey}`}
+          className="animate-stage-in flex flex-1 flex-col gap-4 pb-6"
+        >
+          <div className="story-card rounded-[28px] p-6 text-center">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-lip/55 bg-gold-soft px-3.5 py-1 text-[12px] font-extrabold text-cocoa uppercase tracking-[0.06em]">
+              <StarIcon className="h-3.5 w-3.5 text-gold-lip" />
+              Your Quiz
+            </span>
+
+            <h1 className="font-display mt-3.5 text-[28px] leading-[1.15] font-bold text-cocoa">
+              {quiz.creator_name}&apos;s Leaderboard
+            </h1>
+            <p className="mt-1.5 text-[14.5px] font-semibold text-cocoa-soft">
+              {showPlayCount && leaderboardTotal > 5
+                ? `${leaderboardTotal} friends have played so far`
+                : "Share your link to see who knows you best!"}
+            </p>
+
+            {/* Clickable Share URL box */}
+            <a
+              href={shareUrl}
+              className="group mt-5 block rounded-2xl border-2 border-snow-border bg-snow-warm p-3.5 text-left transition hover:border-[#8f3542] hover:bg-[#f7ede2]"
+            >
+              <span className="mb-1 flex items-center justify-between text-[11px] font-extrabold tracking-[0.1em] text-cocoa-muted uppercase">
+                <span>Your share link</span>
+                <span className="text-[#8f3542] transition group-hover:translate-x-0.5">
+                  Open →
+                </span>
+              </span>
+              <p className="break-all font-mono text-[13px] font-bold text-cocoa underline decoration-cocoa/30 underline-offset-2 group-hover:decoration-[#8f3542]">
+                {shareUrl}
+              </p>
+            </a>
+
+            <div className="mt-4 space-y-2.5">
+              <button
+                type="button"
+                onClick={() => void handleCopyShareLink()}
+                className={`font-display flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl px-5 text-[17.5px] font-semibold transition ${
+                  copiedLink
+                    ? "border-2 border-[#4d7b99] bg-[#d8e6f0] text-[#284a61]"
+                    : "btn-cranberry"
+                }`}
+              >
+                {copiedLink ? "✓ Copied!" : "Copy Link"}
+              </button>
+
+              <a
+                href={whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-gold font-display flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-[17px] font-semibold transition"
+              >
+                Share on WhatsApp
+              </a>
+
+              <button
+                type="button"
+                onClick={() => void handleShareInstagram()}
+                className="font-display flex min-h-[50px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#8f3542] via-[#a6445d] to-[#c47a4c] px-5 text-[16.5px] font-semibold text-[#fdf5eb] shadow-[0_5px_0_#5d1e27] transition hover:brightness-105 active:translate-y-[3px] active:shadow-[0_2px_0_#5d1e27]"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.1"
+                  className="h-5 w-5"
+                >
+                  <rect x="3" y="3" width="18" height="18" rx="5" />
+                  <circle cx="12" cy="12" r="4" />
+                  <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+                </svg>
+                {igFeedback
+                  ? "Link copied! Paste on IG ✓"
+                  : "Share on Instagram"}
+              </button>
+            </div>
+          </div>
+
+          <div className="story-card rounded-[28px] p-5 sm:p-6">
+            <h2 className="font-display mb-4 text-center text-[22px] font-bold text-cocoa">
+              Live Leaderboard
+            </h2>
+            <LeaderboardPodium
+              entries={leaderboard}
+              totalQuestions={quiz.questions.length}
+              totalCount={leaderboardTotal}
+              showPlayCount={showPlayCount}
+              highlightIndex={-1}
+              hasMore={hasMoreLeaderboard}
+              isLoadingMore={isLoadingMore}
+              isRefreshing={isRefreshing}
+              onRefresh={() => void handleRefreshLeaderboard()}
+              onLoadMore={() => void handleLoadMoreLeaderboard()}
+            />
+            <Link
+              href={`/q/${quiz.id}/leaderboard`}
+              onClick={() => {
+                unlockCelebrationAudio();
+                playScorecardRevealSound();
+              }}
+              className="btn-plum font-display mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-[16px] font-semibold transition"
+            >
+              Open Full Leaderboard →
+            </Link>
+          </div>
+
+          {result && (
+            <button
+              type="button"
+              onClick={() => {
+                setStage("result");
+                setTransitionKey((k) => k + 1);
+              }}
+              className="flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-2xl border-2 border-snow/25 bg-cranberry-deep/70 text-[14.5px] font-bold text-snow transition hover:border-gold hover:text-gold"
+            >
+              View My Score →
+            </button>
+          )}
+
+          <Link
+            href="/"
+            className="btn-gold font-display flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl px-6 text-[18px] font-bold transition"
+          >
+            Create Another Quiz
+            <span aria-hidden="true">→</span>
+          </Link>
+        </section>
+      )}
+
       {/* STAGE 1: NAME GATE */}
       {stage === "name_gate" && quiz && (
         <section
@@ -505,11 +865,9 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
               </button>
             </form>
 
-            {leaderboard.length > 0 && (
+            {showPlayCount && leaderboardTotal > 5 && (
               <p className="mt-4 text-center text-[13px] font-bold text-cocoa-muted">
-                {leaderboard.length}{" "}
-                {leaderboard.length === 1 ? "friend has" : "friends have"}{" "}
-                already played
+                {leaderboardTotal} friends have already played
               </p>
             )}
           </div>
@@ -562,7 +920,7 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
             </span>
 
             <h2 className="font-display mb-6 text-[23px] leading-[1.24] font-semibold text-cocoa sm:text-[25px]">
-              {currentQuestion.question}
+              {personalizeQuestion(currentQuestion.question, quiz.creator_name)}
             </h2>
 
             <div className="space-y-3">
@@ -716,7 +1074,8 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
                           className="rounded-2xl border-2 border-snow-border bg-snow-warm p-3.5"
                         >
                           <p className="font-display text-[15.5px] leading-snug font-semibold text-cocoa">
-                            {idx + 1}. {q.question}
+                            {idx + 1}.{" "}
+                            {personalizeQuestion(q.question, quiz.creator_name)}
                           </p>
 
                           <div className="mt-2.5 space-y-1.5 text-[13.5px] font-bold">
@@ -754,75 +1113,41 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
             )}
           </div>
 
-          {/* Live Leaderboard */}
-          <div className="story-card rounded-[28px] p-5 sm:p-6">
-            <div className="mb-3.5 flex items-center justify-between">
-              <h2 className="font-display text-[20px] font-bold text-cocoa">
-                Live Leaderboard
-              </h2>
-              <span className="rounded-full bg-gold-soft px-2.5 py-1 text-[11.5px] font-extrabold text-cocoa">
-                Top {Math.max(leaderboard.length, 1)}
-              </span>
-            </div>
+          {/* Separate Live Leaderboard Page Button (signature velvet plum!) */}
+          <Link
+            href={`/q/${quiz.id}/leaderboard`}
+            onClick={() => {
+              unlockCelebrationAudio();
+              playScorecardRevealSound();
+            }}
+            className="btn-plum font-display flex min-h-[58px] w-full items-center justify-center gap-2 rounded-2xl px-6 text-[18.5px] font-semibold transition"
+          >
+            <span>Live Leaderboard</span>
+            <span aria-hidden="true">→</span>
+          </Link>
 
-            {leaderboard.length === 0 ? (
-              <p className="py-4 text-center text-[14px] font-semibold text-cocoa-soft">
-                No scores yet — share the link to kick things off!
-              </p>
-            ) : (
-              <ol className="space-y-2">
-                {leaderboard.map((entry, idx) => {
-                  const isMe = idx === highlightIndex;
-                  return (
-                    <li
-                      key={`${entry.player_name}-${entry.created_at}-${idx}`}
-                      className={`flex items-center justify-between gap-3 rounded-2xl border-2 px-3.5 py-2.5 ${
-                        isMe
-                          ? "border-gold-lip bg-gold-soft shadow-[0_3px_0_rgba(168,126,52,0.3)]"
-                          : "border-snow-border bg-snow-warm"
-                      }`}
-                    >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span
-                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12.5px] font-extrabold ${
-                            idx === 0
-                              ? "bg-gold text-[#2b1217]"
-                              : idx === 1
-                                ? "bg-[#d6cfd2] text-[#2f2328]"
-                                : idx === 2
-                                  ? "bg-[#c89674] text-[#2b160e]"
-                                  : "bg-[#e2d0be] text-cocoa-soft"
-                          }`}
-                        >
-                          {idx + 1}
-                        </span>
-                        <span className="truncate text-[15px] font-bold text-cocoa">
-                          {entry.player_name}
-                          {isMe && (
-                            <span className="ml-1.5 text-[11.5px] font-extrabold text-[#8f3542]">
-                              (You)
-                            </span>
-                          )}
-                        </span>
-                      </div>
+          {isCreatorOwner && (
+            <button
+              type="button"
+              onClick={() => {
+                setStage("creator_view");
+                setTransitionKey((k) => k + 1);
+              }}
+              className="flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-2xl border-2 border-snow/25 bg-cranberry-deep/70 text-[14.5px] font-bold text-snow transition hover:border-gold hover:text-gold"
+            >
+              Creator Leaderboard &amp; Share →
+            </button>
+          )}
 
-                      <span className="font-display shrink-0 text-[16px] font-bold text-cocoa">
-                        {entry.score}/{result.total}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
-          </div>
-
-          {/* Viral Handoff CTA */}
+          {/* Viral Handoff CTA (button stays still; words gently wiggle inside) */}
           <Link
             href="/"
-            className="btn-gold font-display flex min-h-[60px] w-full items-center justify-center gap-2 rounded-2xl px-6 text-[19px] font-bold transition"
+            className="btn-gold font-display flex min-h-[60px] w-full items-center justify-center rounded-2xl px-6 text-[19px] font-bold transition"
           >
-            Create Your Own 2026 Quiz
-            <span aria-hidden="true">→</span>
+            <span className="cta-text-nudge">
+              Create Your Own 2026 Quiz
+              <span aria-hidden="true">→</span>
+            </span>
           </Link>
         </section>
       )}

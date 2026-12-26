@@ -5,7 +5,6 @@ export interface StoryCardOptions {
   total: number;
   badgeLabel: string;
   badgeTagline: string;
-  shareLabel?: string;
 }
 
 function drawRoundedRect(
@@ -67,6 +66,86 @@ function drawSparkle(
   ctx.quadraticCurveTo(cx - size * 0.16, cy - size * 0.16, cx, cy - size);
   ctx.closePath();
   ctx.fill();
+  ctx.restore();
+}
+
+function drawTrophy(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+) {
+  ctx.save();
+
+  // Soft warm halo behind trophy
+  const halo = ctx.createRadialGradient(cx, cy - 4, 8, cx, cy - 4, 96);
+  halo.addColorStop(0, "rgba(216, 178, 110, 0.34)");
+  halo.addColorStop(1, "rgba(216, 178, 110, 0)");
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(cx, cy - 4, 96, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Left & right handles
+  ctx.strokeStyle = "#b98d3c";
+  ctx.lineWidth = 10;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.arc(cx - 48, cy - 22, 22, Math.PI * 0.55, Math.PI * 1.45, false);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx + 48, cy - 22, 22, -Math.PI * 0.45, Math.PI * 0.45, false);
+  ctx.stroke();
+
+  // Cup bowl
+  const cupGrad = ctx.createLinearGradient(cx - 48, cy - 58, cx + 48, cy + 16);
+  cupGrad.addColorStop(0, "#f0d394");
+  cupGrad.addColorStop(0.55, "#d8b26e");
+  cupGrad.addColorStop(1, "#b48431");
+  ctx.fillStyle = cupGrad;
+  ctx.beginPath();
+  ctx.moveTo(cx - 46, cy - 56);
+  ctx.lineTo(cx + 46, cy - 56);
+  ctx.bezierCurveTo(cx + 46, cy - 6, cx + 28, cy + 16, cx, cy + 18);
+  ctx.bezierCurveTo(cx - 28, cy + 16, cx - 46, cy - 6, cx - 46, cy - 56);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "#9c7228";
+  ctx.lineWidth = 3.5;
+  ctx.stroke();
+
+  // Soft curved shine on left side of bowl
+  ctx.strokeStyle = "rgba(255, 248, 232, 0.58)";
+  ctx.lineWidth = 6;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(cx - 28, cy - 42);
+  ctx.quadraticCurveTo(cx - 30, cy - 16, cx - 18, cy - 2);
+  ctx.stroke();
+
+  // Tiny center star emblem inside cup
+  drawStar(ctx, cx, cy - 24, 15, 6.5, "rgba(255, 248, 232, 0.85)");
+
+  // Stem
+  ctx.fillStyle = "#c29443";
+  ctx.fillRect(cx - 10, cy + 16, 20, 22);
+
+  // Base collar
+  drawRoundedRect(ctx, cx - 28, cy + 36, 56, 13, 6.5);
+  ctx.fillStyle = "#a87e34";
+  ctx.fill();
+
+  // Base plinth
+  drawRoundedRect(ctx, cx - 42, cy + 48, 84, 20, 9);
+  ctx.fillStyle = "#3a1921";
+  ctx.fill();
+  ctx.strokeStyle = "#b98d3c";
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Tiny accent sparkles around trophy
+  drawSparkle(ctx, cx - 72, cy - 54, 11, "#d8b26e");
+  drawSparkle(ctx, cx + 74, cy - 44, 9, "#8f3542");
+
   ctx.restore();
 }
 
@@ -151,12 +230,22 @@ export async function downloadStoryCard(
   ctx.fillStyle = bottomGlow;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle decorative stars & sparkles
+  // Subtle decorative stars, sparkles & soft bokeh dots
   drawSparkle(ctx, 148, 220, 24, "rgba(216, 178, 110, 0.65)");
   drawSparkle(ctx, 932, 310, 18, "rgba(242, 231, 216, 0.50)");
   drawStar(ctx, 180, 1560, 16, 7, "rgba(216, 178, 110, 0.45)");
   drawSparkle(ctx, 900, 1500, 26, "rgba(216, 178, 110, 0.55)");
   drawStar(ctx, 880, 1680, 11, 5, "rgba(242, 231, 216, 0.35)");
+  ctx.fillStyle = "rgba(216, 178, 110, 0.20)";
+  ctx.beginPath();
+  ctx.arc(130, 520, 12, 0, Math.PI * 2);
+  ctx.arc(960, 1340, 14, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(201, 115, 123, 0.24)";
+  ctx.beginPath();
+  ctx.arc(948, 620, 10, 0, Math.PI * 2);
+  ctx.arc(152, 1290, 11, 0, Math.PI * 2);
+  ctx.fill();
 
   // 2. Top Brand Header
   ctx.textAlign = "center";
@@ -188,9 +277,9 @@ export async function downloadStoryCard(
 
   // 3. Center Warm Parchment Scorecard
   const cardX = 100;
-  const cardY = 470;
+  const cardY = 440;
   const cardW = 880;
-  const cardH = 920;
+  const cardH = 1000;
   const cardR = 64;
 
   // Tactile lip shadow
@@ -216,7 +305,7 @@ export async function downloadStoryCard(
   const pillW = Math.min(cardW - 100, badgeTextW + 128);
   const pillH = 74;
   const pillX = width / 2 - pillW / 2;
-  const pillY = cardY + 98;
+  const pillY = cardY + 76;
 
   ctx.fillStyle = "#edd7a6";
   drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 999);
@@ -230,77 +319,74 @@ export async function downloadStoryCard(
   ctx.fillStyle = "#3a1921";
   ctx.fillText(badgeText, width / 2 + 16, pillY + pillH / 2 + 2);
 
+  // Soothing antique-gold trophy above score
+  drawTrophy(ctx, width / 2, cardY + 248);
+
   // Big Score
-  const scoreY = cardY + 345;
+  const scoreY = cardY + 500;
   const scoreStr = String(options.score);
   const totalStr = ` / ${options.total}`;
-  ctx.font = `700 212px ${displayFont}`;
+  ctx.font = `700 192px ${displayFont}`;
   const scoreW = ctx.measureText(scoreStr).width;
-  ctx.font = `700 104px ${displayFont}`;
+  ctx.font = `700 94px ${displayFont}`;
   const totalW = ctx.measureText(totalStr).width;
   const totalStartX = width / 2 - (scoreW + totalW) / 2;
 
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
-  ctx.font = `700 212px ${displayFont}`;
+  ctx.font = `700 192px ${displayFont}`;
   ctx.fillStyle = "#3a1921";
   ctx.fillText(scoreStr, totalStartX, scoreY);
 
-  ctx.font = `700 104px ${displayFont}`;
+  ctx.font = `700 94px ${displayFont}`;
   ctx.fillStyle = "#8a6267";
-  ctx.fillText(totalStr, totalStartX + scoreW, scoreY - 22);
+  ctx.fillText(totalStr, totalStartX + scoreW, scoreY - 20);
 
   // Soft gold bar under score
   ctx.fillStyle = "#cfa761";
-  drawRoundedRect(ctx, width / 2 - 90, cardY + 412, 180, 10, 999);
+  drawRoundedRect(ctx, width / 2 - 90, cardY + 558, 180, 9, 999);
   ctx.fill();
 
   // Headline: "[player_name] scored X/10 on [creator_name]'s 2026 Quiz"
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = `700 48px ${displayFont}`;
+  ctx.font = `700 46px ${displayFont}`;
   ctx.fillStyle = "#3a1921";
   const summary = `${options.playerName} scored ${options.score}/${options.total} on ${options.creatorName}'s 2026 Quiz`;
   const lines = wrapText(ctx, summary, cardW - 120).slice(0, 3);
-  const lineHeight = 66;
-  const textStartY = cardY + 555 - ((lines.length - 1) * lineHeight) / 2;
+  const lineHeight = 62;
+  const textStartY = cardY + 694 - ((lines.length - 1) * lineHeight) / 2;
   lines.forEach((line, i) => {
     ctx.fillText(line, width / 2, textStartY + i * lineHeight);
   });
 
   // Subtle tagline inside card
-  ctx.font = `700 34px ${bodyFont}`;
+  ctx.font = `700 32px ${bodyFont}`;
   ctx.fillStyle = "#8f3542";
   const tagLines = wrapText(ctx, options.badgeTagline, cardW - 140).slice(0, 2);
   tagLines.forEach((line, i) => {
-    ctx.fillText(line, width / 2, cardY + 785 + i * 44);
+    ctx.fillText(line, width / 2, cardY + 876 + i * 42);
   });
 
-  // 4. Bottom Viral Hook & Clean Branding
+  // 4. Bottom Viral Hook & Clean Branding (no link text!)
   ctx.textAlign = "center";
   ctx.font = `600 40px ${displayFont}`;
   ctx.fillStyle = "#f2e7d8";
-  ctx.fillText("Think you can beat this score?", width / 2, 1560);
+  ctx.fillText("Think you can beat this score?", width / 2, 1595);
 
   // Clean pill brand mark
   const footerText = "DAY ONES '26  •  FRIENDSHIP QUIZ";
   ctx.font = `800 28px ${bodyFont}`;
   const footerW = ctx.measureText(footerText).width + 90;
   ctx.fillStyle = "rgba(216, 178, 110, 0.16)";
-  drawRoundedRect(ctx, width / 2 - footerW / 2, 1630, footerW, 74, 999);
+  drawRoundedRect(ctx, width / 2 - footerW / 2, 1665, footerW, 74, 999);
   ctx.fill();
   ctx.strokeStyle = "rgba(216, 178, 110, 0.45)";
   ctx.lineWidth = 3;
   ctx.stroke();
 
   ctx.fillStyle = "#e8d2a5";
-  ctx.fillText(footerText, width / 2, 1668);
-
-  if (options.shareLabel) {
-    ctx.font = `600 28px ${bodyFont}`;
-    ctx.fillStyle = "rgba(242, 231, 216, 0.68)";
-    ctx.fillText(options.shareLabel, width / 2, 1765);
-  }
+  ctx.fillText(footerText, width / 2, 1703);
 
   // Trigger PNG download
   const safeName =

@@ -54,47 +54,64 @@ body {
 }
 
 .story-card {
-  background: linear-gradient(180deg, #eadbcc 0%, #e1cfbe 100%);
-  color: #3a1921;
-  border: 2px solid #d5bea9;
+  background: linear-gradient(180deg, #efe4d8 0%, #e5d6c6 100%);
+  color: #38171f;
+  border: 1.5px solid #d7c3af;
   box-shadow:
-    0 8px 0 rgba(25, 8, 12, 0.42),
+    0 8px 0 rgba(24, 7, 12, 0.42),
     0 22px 42px -20px rgba(15, 4, 8, 0.65),
-    inset 0 1px 0 rgba(255, 248, 240, 0.45);
+    inset 0 1px 0 rgba(255, 251, 245, 0.6);
 }
 
 .btn-cranberry {
-  background: #8f3542;
-  color: #f7eee2;
+  background: #8e2e3e;
+  color: #fdf6ee;
   box-shadow:
-    0 5px 0 #5d1e27,
-    0 10px 22px -12px rgba(93, 30, 39, 0.55);
+    0 5px 0 #5c1b26,
+    0 10px 22px -12px rgba(92, 27, 38, 0.55);
 }
 
 .btn-cranberry:hover:not(:disabled) {
-  background: #9f3d4b;
+  background: #9f3647;
 }
 
 .btn-cranberry:active:not(:disabled) {
   transform: translateY(3px);
-  box-shadow: 0 2px 0 #5d1e27;
+  box-shadow: 0 2px 0 #5c1b26;
 }
 
 .btn-gold {
-  background: #cfa761;
-  color: #2b1217;
+  background: linear-gradient(180deg, #e0aa45 0%, #cf952f 100%);
+  color: #2c140e;
   box-shadow:
-    0 5px 0 #947135,
-    0 10px 22px -12px rgba(148, 113, 53, 0.42);
+    0 5px 0 #946616,
+    0 12px 24px -12px rgba(207, 149, 47, 0.45);
 }
 
 .btn-gold:hover:not(:disabled) {
-  background: #d8b371;
+  background: linear-gradient(180deg, #e6b557 0%, #d89f39 100%);
 }
 
 .btn-gold:active:not(:disabled) {
   transform: translateY(3px);
-  box-shadow: 0 2px 0 #947135;
+  box-shadow: 0 2px 0 #946616;
+}
+
+.btn-plum {
+  background: linear-gradient(180deg, #743a64 0%, #582a4b 100%);
+  color: #fcf3f6;
+  box-shadow:
+    0 5px 0 #38182f,
+    0 12px 24px -12px rgba(56, 24, 47, 0.52);
+}
+
+.btn-plum:hover:not(:disabled) {
+  background: linear-gradient(180deg, #824270 0%, #643056 100%);
+}
+
+.btn-plum:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #38182f;
 }
 
 .btn-frost {
@@ -163,10 +180,115 @@ body {
   background: linear-gradient(90deg, #9e4552 0%, #cfa761 60%, #e0c185 100%);
 }
 
+@keyframes snowman-wave-once {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  20% {
+    transform: rotate(-44deg) scale(1.04);
+  }
+  42% {
+    transform: rotate(-6deg) scale(1.02);
+  }
+  64% {
+    transform: rotate(-40deg) scale(1.04);
+  }
+  84% {
+    transform: rotate(-10deg) scale(1);
+  }
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+@keyframes snowman-wave-lines-once {
+  0%,
+  12% {
+    opacity: 0;
+  }
+  24%,
+  34% {
+    opacity: 0.78;
+  }
+  46% {
+    opacity: 0.15;
+  }
+  60%,
+  72% {
+    opacity: 0.75;
+  }
+  88%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.snowman-wave-arm {
+  transform-origin: 61px 54px;
+  animation: snowman-wave-once 1.65s cubic-bezier(0.4, 0, 0.2, 1) 0.35s 1 forwards;
+}
+
+.snowman-wave-lines {
+  opacity: 0;
+  animation: snowman-wave-lines-once 1.65s ease-in-out 0.35s 1 forwards;
+}
+
+@keyframes cta-text-nudge {
+  0%,
+  72%,
+  100% {
+    transform: translateX(0) rotate(0deg);
+  }
+  78% {
+    transform: translateX(-2px) rotate(-1.2deg);
+  }
+  84% {
+    transform: translateX(2px) rotate(1.2deg);
+  }
+  90% {
+    transform: translateX(-1.2px) rotate(-0.6deg);
+  }
+  95% {
+    transform: translateX(1.2px) rotate(0.6deg);
+  }
+}
+
+.cta-text-nudge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  animation: cta-text-nudge 3.6s ease-in-out 0.9s infinite;
+}
+
+.leaderboard-backdrop {
+  background-color: #2f1424;
+  background-image:
+    radial-gradient(66% 44% at 50% 0%, rgba(232, 184, 92, 0.20) 0%, rgba(232, 184, 92, 0) 68%),
+    radial-gradient(58% 42% at 6% 16%, rgba(212, 108, 144, 0.24) 0%, rgba(212, 108, 144, 0) 70%),
+    radial-gradient(62% 46% at 94% 26%, rgba(162, 74, 134, 0.26) 0%, rgba(162, 74, 134, 0) 70%),
+    radial-gradient(78% 58% at 50% 100%, rgba(28, 9, 20, 0.78) 0%, rgba(28, 9, 20, 0) 78%);
+  background-attachment: fixed;
+}
+
+.podium-glow {
+  box-shadow:
+    0 0 0 5px rgba(235, 192, 96, 0.24),
+    0 10px 30px -6px rgba(214, 158, 52, 0.62);
+}
+
+.loser-row-glow {
+  box-shadow:
+    0 3px 0 rgba(138, 52, 76, 0.22),
+    inset 0 1px 0 rgba(255, 236, 240, 0.45);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-stage-in,
   .animate-bob,
-  .animate-twinkle {
+  .animate-twinkle,
+  .snowman-wave-arm,
+  .snowman-wave-lines,
+  .cta-text-nudge {
     animation: none;
   }
 }
