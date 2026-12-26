@@ -11,6 +11,7 @@ import {
   unlockCelebrationAudio,
 } from "@/utils/celebrationSound";
 import LeaderboardPodium from "@/components/LeaderboardPodium";
+import WinterSnowglobe from "@/components/WinterSnowglobe";
 import {
   buildQuizShareUrl,
   buildWhatsAppHref,
@@ -76,29 +77,41 @@ function GiftIcon({ className = "h-4 w-4" }: { className?: string }) {
 function getRankBadge(score: number, total: number): {
   label: string;
   tagline: string;
+  isBestFriends: boolean;
 } {
   const pct = total > 0 ? Math.round((score / total) * 100) : 0;
+  const isBestFriends =
+    total === 10
+      ? score > 8
+      : total === 15
+        ? score > 12
+        : total > 0 && score / total > 0.8;
+
+  if (isBestFriends) {
+    return {
+      label: "Best Friends",
+      tagline: "certified best friend status — you know them inside out.",
+      isBestFriends: true,
+    };
+  }
   if (pct <= 30) {
     return {
       label: "Do we even know each other?",
       tagline: "time to catch up before 2027.",
+      isBestFriends: false,
     };
   }
   if (pct <= 60) {
     return {
       label: "Casual Friend",
       tagline: "solid vibes — room to climb the board.",
-    };
-  }
-  if (pct <= 85) {
-    return {
-      label: "Real One",
-      tagline: "you actually pay attention.",
+      isBestFriends: false,
     };
   }
   return {
     label: "2026 Inner Circle",
     tagline: "certified day one status.",
+    isBestFriends: false,
   };
 }
 
@@ -166,7 +179,6 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
   const [cardError, setCardError] = useState("");
   const [copiedLink, setCopiedLink] = useState(false);
   const [igFeedback, setIgFeedback] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [shareUrl, setShareUrl] = useState("");
   const [isCreatorOwner, setIsCreatorOwner] = useState(false);
 
@@ -421,32 +433,6 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
     }
   };
 
-  const handleRefreshLeaderboard = async () => {
-    if (isRefreshing) return;
-    setIsRefreshing(true);
-    try {
-      const limit = Math.min(100, Math.max(20, leaderboard.length));
-      const res = await fetch(
-        `/api/quiz/${encodeURIComponent(quizId)}?limit=${limit}&offset=0`,
-        { cache: "no-store" },
-      );
-      if (!res.ok) return;
-      const data = (await res.json().catch(() => null)) as QuizData | null;
-      if (data?.leaderboard) {
-        setLeaderboard(data.leaderboard);
-        if (typeof data.leaderboard_total === "number") {
-          setLeaderboardTotal(data.leaderboard_total);
-        }
-        if (typeof data.show_play_count === "boolean") {
-          setShowPlayCount(data.show_play_count);
-        }
-        setHasMoreLeaderboard(Boolean(data.has_more));
-      }
-    } finally {
-      setIsRefreshing(false);
-    }
-  };
-
   const handleLoadMoreLeaderboard = async () => {
     if (isLoadingMore || !hasMoreLeaderboard) return;
     setIsLoadingMore(true);
@@ -686,18 +672,18 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
                 : "Share your link to see who knows you best!"}
             </p>
 
-            {/* Clickable Share URL box */}
+            {/* Clickable Share URL bar */}
             <a
               href={shareUrl}
-              className="group mt-5 block rounded-2xl border-2 border-snow-border bg-snow-warm p-3.5 text-left transition hover:border-[#8f3542] hover:bg-[#f7ede2]"
+              className="group mt-5 block rounded-2xl border-2 border-snow-border bg-snow-warm px-4 py-3 text-left transition hover:border-[#8f3542]/60 hover:bg-[#f7ede2]"
             >
-              <span className="mb-1 flex items-center justify-between text-[11px] font-extrabold tracking-[0.1em] text-cocoa-muted uppercase">
-                <span>Your share link</span>
-                <span className="text-[#8f3542] transition group-hover:translate-x-0.5">
-                  Open →
+              <span className="mb-1 flex items-center justify-between text-[12px] font-bold text-cocoa-muted">
+                <span>Quiz link</span>
+                <span className="text-[#3f627a] transition group-hover:translate-x-0.5">
+                  Preview ↗
                 </span>
               </span>
-              <p className="break-all font-mono text-[13px] font-bold text-cocoa underline decoration-cocoa/30 underline-offset-2 group-hover:decoration-[#8f3542]">
+              <p className="truncate font-mono text-[13px] font-semibold text-cocoa">
                 {shareUrl}
               </p>
             </a>
@@ -706,45 +692,81 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
               <button
                 type="button"
                 onClick={() => void handleCopyShareLink()}
-                className={`font-display flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl px-5 text-[17.5px] font-semibold transition ${
+                className={`font-display flex min-h-[52px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl px-5 text-[17px] font-semibold transition ${
                   copiedLink
                     ? "border-2 border-[#4d7b99] bg-[#d8e6f0] text-[#284a61]"
                     : "btn-cranberry"
                 }`}
               >
-                {copiedLink ? "✓ Copied!" : "Copy Link"}
+                {copiedLink ? (
+                  <>
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 20 20"
+                      fill="currentColor"
+                      className="h-5 w-5"
+                    >
+                      <path
+                        fillRule="evenodd"
+                        d="M16.704 5.29a1 1 0 0 1 .006 1.414l-7.25 7.3a1 1 0 0 1-1.42.004L3.29 9.258a1 1 0 1 1 1.414-1.414l4.04 4.04 6.543-6.588a1 1 0 0 1 1.417-.006Z"
+                        clipRule="evenodd"
+                      />
+                    </svg>
+                    Link copied
+                  </>
+                ) : (
+                  <>
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 20 20"
+                      fill="currentColor"
+                      className="h-4.5 w-4.5"
+                    >
+                      <path d="M7 3.5A1.5 1.5 0 0 1 8.5 2h6A1.5 1.5 0 0 1 16 3.5v8a1.5 1.5 0 0 1-1.5 1.5h-6A1.5 1.5 0 0 1 7 11.5v-8ZM4 6.5A1.5 1.5 0 0 1 5.5 5H6v6.5A2.5 2.5 0 0 0 8.5 14H13v1.5A1.5 1.5 0 0 1 11.5 17h-6A1.5 1.5 0 0 1 4 15.5v-9Z" />
+                    </svg>
+                    Copy link
+                  </>
+                )}
               </button>
 
-              <a
-                href={whatsappHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-gold font-display flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-[17px] font-semibold transition"
-              >
-                Share on WhatsApp
-              </a>
-
-              <button
-                type="button"
-                onClick={() => void handleShareInstagram()}
-                className="font-display flex min-h-[50px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#8f3542] via-[#a6445d] to-[#c47a4c] px-5 text-[16.5px] font-semibold text-[#fdf5eb] shadow-[0_5px_0_#5d1e27] transition hover:brightness-105 active:translate-y-[3px] active:shadow-[0_2px_0_#5d1e27]"
-              >
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.1"
-                  className="h-5 w-5"
+              <div className="grid grid-cols-2 gap-2.5">
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-gold font-display flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-[16px] font-semibold transition"
                 >
-                  <rect x="3" y="3" width="18" height="18" rx="5" />
-                  <circle cx="12" cy="12" r="4" />
-                  <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
-                </svg>
-                {igFeedback
-                  ? "Link copied! Paste on IG ✓"
-                  : "Share on Instagram"}
-              </button>
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    className="h-4.5 w-4.5 shrink-0"
+                  >
+                    <path d="M12 2a9.9 9.9 0 0 0-8.5 15l-1.3 4.7 4.8-1.3A9.9 9.9 0 1 0 12 2Zm0 18a8 8 0 0 1-4.1-1.1l-.3-.2-2.8.8.8-2.7-.2-.3A8 8 0 1 1 12 20Zm4.4-5.9c-.2-.1-1.4-.7-1.6-.8-.2-.1-.4-.1-.6.1-.2.2-.7.8-.8 1-.1.2-.3.2-.5.1a6.6 6.6 0 0 1-1.9-1.2 7 7 0 0 1-1.3-1.6c-.1-.2 0-.4.1-.5l.4-.4c.1-.2.2-.3.3-.5.1-.2 0-.3 0-.5l-.7-1.7c-.2-.4-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3-.3.3-1 1-1 2.3s1 2.7 1.1 2.9c.2.2 2 3 4.8 4.2.7.3 1.2.5 1.6.6.7.2 1.3.2 1.8.1.6-.1 1.4-.6 1.6-1.1.2-.5.2-1 .1-1.1 0-.1-.2-.2-.5-.3Z" />
+                  </svg>
+                  WhatsApp
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() => void handleShareInstagram()}
+                  className="font-display flex min-h-[50px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#8f3542] via-[#a6445d] to-[#c47a4c] px-4 text-[16px] font-semibold text-[#fdf5eb] shadow-[0_5px_0_#5d1e27] transition hover:brightness-105 active:translate-y-[3px] active:shadow-[0_2px_0_#5d1e27]"
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.1"
+                    className="h-4.5 w-4.5 shrink-0"
+                  >
+                    <rect x="3" y="3" width="18" height="18" rx="5" />
+                    <circle cx="12" cy="12" r="4" />
+                    <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+                  </svg>
+                  {igFeedback ? "Copied for IG" : "Instagram"}
+                </button>
+              </div>
             </div>
           </div>
 
@@ -760,8 +782,6 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
               highlightIndex={-1}
               hasMore={hasMoreLeaderboard}
               isLoadingMore={isLoadingMore}
-              isRefreshing={isRefreshing}
-              onRefresh={() => void handleRefreshLeaderboard()}
               onLoadMore={() => void handleLoadMoreLeaderboard()}
             />
             <Link
@@ -803,16 +823,11 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
       {stage === "name_gate" && quiz && (
         <section
           key={`gate-${transitionKey}`}
-          className="animate-stage-in flex flex-1 flex-col justify-center"
+          className="animate-stage-in flex flex-1 flex-col justify-center pb-14 sm:pb-16"
         >
           <div className="story-card rounded-[28px] p-6 sm:p-7">
             <div className="mb-5 text-center">
-              <div
-                aria-hidden="true"
-                className="animate-bob mx-auto mb-3.5 flex h-14 w-14 items-center justify-center rounded-[20px] bg-gold-soft/90 ring-2 ring-gold-lip/55"
-              >
-                <StarIcon className="h-8 w-8 text-gold-lip" />
-              </div>
+              <WinterSnowglobe />
 
               <h1 className="font-display text-[26px] leading-[1.18] font-bold text-cocoa sm:text-[28px]">
                 How well do you know{" "}
@@ -993,13 +1008,44 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
           className="animate-stage-in flex flex-1 flex-col gap-4 pb-6"
         >
           {/* Score Card */}
-          <div className="story-card rounded-[28px] p-6 text-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-lip/55 bg-gold-soft px-3.5 py-1 text-[12px] font-extrabold text-cocoa uppercase tracking-[0.06em]">
-              <StarIcon className="h-3.5 w-3.5 text-gold-lip" />
-              {badge.label}
-            </span>
+          <div
+            className={`story-card rounded-[28px] p-6 text-center ${
+              badge.isBestFriends
+                ? "ring-2 ring-gold/80 shadow-[0_8px_0_rgba(24,7,12,0.42),0_0_32px_-6px_rgba(216,178,110,0.48)]"
+                : ""
+            }`}
+          >
+            <div
+              className={
+                badge.isBestFriends
+                  ? "inline-block drop-shadow-[0_4px_10px_rgba(143,53,66,0.28)]"
+                  : "inline-block"
+              }
+            >
+              <span
+                className={`rank-badge-frame ${
+                  badge.isBestFriends
+                    ? "rank-badge-frame-best bg-gradient-to-r from-[#b8862e] via-[#f0cf85] to-[#b8862e]"
+                    : "bg-gold-lip/65"
+                }`}
+              >
+                <span
+                  className={`rank-badge-inner text-[12px] font-extrabold uppercase tracking-[0.08em] ${
+                    badge.isBestFriends
+                      ? "rank-badge-inner-best bg-gradient-to-r from-[#7d2436] via-[#983146] to-[#7d2436] text-[#fdf6ee]"
+                      : "bg-gold-soft text-cocoa"
+                  }`}
+                >
+                  {badge.label}
+                </span>
+              </span>
+            </div>
 
-            <div className="font-display mt-4 text-[56px] leading-none font-bold tracking-[-0.03em] text-cocoa">
+            <div
+              className={`font-display mt-4 text-[56px] leading-none font-bold tracking-[-0.03em] ${
+                badge.isBestFriends ? "text-[#8f3542]" : "text-cocoa"
+              }`}
+            >
               {result.score}
               <span className="text-[30px] text-cocoa-muted">
                 {" "}
@@ -1007,7 +1053,14 @@ export default function PlayerFlow({ quizId }: { quizId: string }) {
               </span>
             </div>
 
-            <p className="mt-2 text-[15px] font-bold text-[#8f3542]">
+            {badge.isBestFriends && (
+              <div
+                aria-hidden="true"
+                className="mx-auto mt-2.5 h-1 w-14 rounded-full bg-gold"
+              />
+            )}
+
+            <p className="mt-2 text-[15px] font-bold text-[#3f627a]">
               {result.playerName}, {badge.tagline}
             </p>
             <p className="mt-1 text-[13px] font-semibold text-cocoa-soft">

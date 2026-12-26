@@ -81,20 +81,20 @@ body {
 }
 
 .btn-gold {
-  background: linear-gradient(180deg, #e0aa45 0%, #cf952f 100%);
-  color: #2c140e;
+  background: linear-gradient(180deg, #df9338 0%, #c87924 100%);
+  color: #240e08;
   box-shadow:
-    0 5px 0 #946616,
-    0 12px 24px -12px rgba(207, 149, 47, 0.45);
+    0 5px 0 #8a4d11,
+    0 12px 24px -12px rgba(200, 121, 36, 0.48);
 }
 
 .btn-gold:hover:not(:disabled) {
-  background: linear-gradient(180deg, #e6b557 0%, #d89f39 100%);
+  background: linear-gradient(180deg, #e79e47 0%, #d3842f 100%);
 }
 
 .btn-gold:active:not(:disabled) {
   transform: translateY(3px);
-  box-shadow: 0 2px 0 #946616;
+  box-shadow: 0 2px 0 #8a4d11;
 }
 
 .btn-plum {
@@ -180,44 +180,45 @@ body {
   background: linear-gradient(90deg, #9e4552 0%, #cfa761 60%, #e0c185 100%);
 }
 
-@keyframes snowman-wave-once {
+@keyframes snowman-wave-cycle {
   0% {
     transform: rotate(0deg) scale(1);
   }
-  20% {
+  7% {
     transform: rotate(-44deg) scale(1.04);
   }
-  42% {
+  15% {
     transform: rotate(-6deg) scale(1.02);
   }
-  64% {
+  22% {
     transform: rotate(-40deg) scale(1.04);
   }
-  84% {
+  29% {
     transform: rotate(-10deg) scale(1);
   }
+  35%,
   100% {
     transform: rotate(0deg) scale(1);
   }
 }
 
-@keyframes snowman-wave-lines-once {
+@keyframes snowman-wave-lines-cycle {
   0%,
-  12% {
+  4% {
     opacity: 0;
   }
-  24%,
-  34% {
+  8%,
+  12% {
     opacity: 0.78;
   }
-  46% {
+  16% {
     opacity: 0.15;
   }
-  60%,
-  72% {
+  21%,
+  25% {
     opacity: 0.75;
   }
-  88%,
+  31%,
   100% {
     opacity: 0;
   }
@@ -225,12 +226,20 @@ body {
 
 .snowman-wave-arm {
   transform-origin: 61px 54px;
-  animation: snowman-wave-once 1.65s cubic-bezier(0.4, 0, 0.2, 1) 0.35s 1 forwards;
 }
 
 .snowman-wave-lines {
   opacity: 0;
-  animation: snowman-wave-lines-once 1.65s ease-in-out 0.35s 1 forwards;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .snowman-wave-arm {
+    animation: snowman-wave-cycle 4.65s cubic-bezier(0.4, 0, 0.2, 1) 0.35s infinite;
+  }
+
+  .snowman-wave-lines {
+    animation: snowman-wave-lines-cycle 4.65s ease-in-out 0.35s infinite;
+  }
 }
 
 @keyframes cta-text-nudge {
@@ -282,12 +291,196 @@ body {
     inset 0 1px 0 rgba(255, 236, 240, 0.45);
 }
 
+.rank-badge-frame {
+  display: inline-block;
+  padding: 1.5px;
+  clip-path: polygon(
+    12px 0%,
+    calc(100% - 12px) 0%,
+    100% 50%,
+    calc(100% - 12px) 100%,
+    12px 100%,
+    0% 50%
+  );
+}
+
+.rank-badge-frame-best {
+  padding: 2px;
+}
+
+.rank-badge-inner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.42rem 1.35rem;
+  clip-path: polygon(
+    11px 0%,
+    calc(100% - 11px) 0%,
+    100% 50%,
+    calc(100% - 11px) 100%,
+    11px 100%,
+    0% 50%
+  );
+}
+
+.rank-badge-inner-best {
+  padding: 0.48rem 1.55rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .snowglobe-rock {
+    transform-origin: 48px 80px;
+    animation: snowglobe-rock 1.35s cubic-bezier(0.22, 1, 0.36, 1) 0.2s 1;
+  }
+
+  .snowglobe-star {
+    transform-origin: 48px 23.3px;
+    animation: snowglobe-star-glow 2.4s ease-in-out 0.35s infinite;
+  }
+
+  .snowglobe-flake {
+    will-change: transform, opacity;
+  }
+
+  .snowglobe-flake-1 {
+    animation: snowglobe-fall-left 4.2s linear -0.6s infinite;
+  }
+
+  .snowglobe-flake-2 {
+    animation: snowglobe-fall-right 4.8s linear -2.1s infinite;
+  }
+
+  .snowglobe-flake-3 {
+    animation: snowglobe-fall-left 4.5s linear -3.2s infinite;
+  }
+
+  .snowglobe-flake-4 {
+    animation: snowglobe-fall-right 5s linear -1.3s infinite;
+  }
+
+  .snowglobe-flake-5 {
+    animation: snowglobe-fall-right 4.4s linear -3.7s infinite;
+  }
+
+  .snowglobe-flake-6 {
+    animation: snowglobe-fall-left 4.9s linear -2.5s infinite;
+  }
+
+  .snowglobe-flake-7 {
+    animation: snowglobe-fall-right 5.2s linear -0.2s infinite;
+  }
+
+  .live-badge-aura {
+    transform-origin: 49px 47px;
+    animation: live-badge-breathe 4.6s ease-in-out infinite;
+  }
+
+  .live-badge-plane {
+    animation: live-badge-glide 4.6s ease-in-out infinite;
+  }
+}
+
+@keyframes live-badge-breathe {
+  0%,
+  100% {
+    opacity: 0.24;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 0.5;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes live-badge-glide {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(1px, -2px, 0);
+  }
+}
+
+@keyframes snowglobe-rock {
+  0% {
+    transform: rotate(0deg);
+  }
+  20% {
+    transform: rotate(-7deg);
+  }
+  44% {
+    transform: rotate(5.5deg);
+  }
+  68% {
+    transform: rotate(-3deg);
+  }
+  86% {
+    transform: rotate(1.5deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes snowglobe-fall-left {
+  0% {
+    opacity: 0;
+    transform: translate3d(2px, -20px, 0);
+  }
+  15% {
+    opacity: 0.92;
+  }
+  50% {
+    opacity: 0.88;
+    transform: translate3d(-2px, 1px, 0);
+  }
+  82% {
+    opacity: 0.82;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(1px, 23px, 0);
+  }
+}
+
+@keyframes snowglobe-fall-right {
+  0% {
+    opacity: 0;
+    transform: translate3d(-2px, -20px, 0);
+  }
+  15% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.88;
+    transform: translate3d(2px, 2px, 0);
+  }
+  82% {
+    opacity: 0.82;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-1px, 23px, 0);
+  }
+}
+
+@keyframes snowglobe-star-glow {
+  0%,
+  100% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.14);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-stage-in,
   .animate-bob,
   .animate-twinkle,
-  .snowman-wave-arm,
-  .snowman-wave-lines,
   .cta-text-nudge {
     animation: none;
   }

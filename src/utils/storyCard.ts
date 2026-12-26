@@ -25,6 +25,24 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+function drawHexBanner(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  cut: number,
+) {
+  ctx.beginPath();
+  ctx.moveTo(x + cut, y);
+  ctx.lineTo(x + w - cut, y);
+  ctx.lineTo(x + w, y + h / 2);
+  ctx.lineTo(x + w - cut, y + h);
+  ctx.lineTo(x + cut, y + h);
+  ctx.lineTo(x, y + h / 2);
+  ctx.closePath();
+}
+
 function drawStar(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -298,26 +316,34 @@ export async function downloadStoryCard(
   ctx.lineWidth = 5;
   ctx.stroke();
 
-  // Rank Badge Pill inside card
+  // Rank Badge Banner inside card (no star, hexagonal banner shape)
+  const isBestFriends = options.badgeLabel.trim().toLowerCase() === "best friends";
   const badgeText = options.badgeLabel.toUpperCase();
   ctx.font = `800 30px ${bodyFont}`;
   const badgeTextW = ctx.measureText(badgeText).width;
-  const pillW = Math.min(cardW - 100, badgeTextW + 128);
+  const pillW = Math.min(cardW - 100, badgeTextW + 120);
   const pillH = 74;
   const pillX = width / 2 - pillW / 2;
   const pillY = cardY + 76;
 
-  ctx.fillStyle = "#edd7a6";
-  drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 999);
+  if (isBestFriends) {
+    const bfGrad = ctx.createLinearGradient(pillX, pillY, pillX + pillW, pillY);
+    bfGrad.addColorStop(0, "#7d2436");
+    bfGrad.addColorStop(0.5, "#983146");
+    bfGrad.addColorStop(1, "#7d2436");
+    ctx.fillStyle = bfGrad;
+  } else {
+    ctx.fillStyle = "#edd7a6";
+  }
+  drawHexBanner(ctx, pillX, pillY, pillW, pillH, 24);
   ctx.fill();
-  ctx.strokeStyle = "#a87e34";
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = isBestFriends ? "#d8b26e" : "#a87e34";
+  ctx.lineWidth = isBestFriends ? 4 : 3;
   ctx.stroke();
 
-  drawStar(ctx, pillX + 44, pillY + pillH / 2, 16, 7, "#a87e34");
   ctx.textAlign = "center";
-  ctx.fillStyle = "#3a1921";
-  ctx.fillText(badgeText, width / 2 + 16, pillY + pillH / 2 + 2);
+  ctx.fillStyle = isBestFriends ? "#fdf6ee" : "#3a1921";
+  ctx.fillText(badgeText, width / 2, pillY + pillH / 2 + 2);
 
   // Soothing antique-gold trophy above score
   drawTrophy(ctx, width / 2, cardY + 248);
@@ -362,7 +388,7 @@ export async function downloadStoryCard(
 
   // Subtle tagline inside card
   ctx.font = `700 32px ${bodyFont}`;
-  ctx.fillStyle = "#8f3542";
+  ctx.fillStyle = "#3f627a";
   const tagLines = wrapText(ctx, options.badgeTagline, cardW - 140).slice(0, 2);
   tagLines.forEach((line, i) => {
     ctx.fillText(line, width / 2, cardY + 876 + i * 42);

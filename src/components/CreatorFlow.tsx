@@ -6,6 +6,7 @@ import { BONUS_QUESTIONS, DEFAULT_QUESTIONS } from "@/data/questionBank";
 import type { PublicQuestion, QuizQuestion } from "@/types/quiz";
 
 import WavingSnowman from "@/components/WavingSnowman";
+import LiveQuizBadge from "@/components/LiveQuizBadge";
 import {
   buildQuizShareUrl,
   buildWhatsAppHref,
@@ -858,119 +859,118 @@ export default function CreatorFlow() {
           className="animate-stage-in flex flex-1 flex-col justify-center"
         >
           <div className="story-card rounded-[28px] p-6 text-center sm:p-7">
-            <div
-              aria-hidden="true"
-              className="animate-bob mx-auto mb-3.5 flex h-16 w-16 items-center justify-center rounded-[22px] bg-[#d8e6f0] ring-2 ring-frost/45"
-            >
-              <svg viewBox="0 0 64 64" className="h-11 w-11" fill="none">
-                <rect
-                  x="13"
-                  y="27"
-                  width="38"
-                  height="25"
-                  rx="4"
-                  fill="#8f3542"
-                  stroke="#5d1e27"
-                  strokeWidth="2"
-                />
-                <rect
-                  x="10"
-                  y="20"
-                  width="44"
-                  height="10"
-                  rx="3.5"
-                  fill="#a6414f"
-                  stroke="#5d1e27"
-                  strokeWidth="2"
-                />
-                <rect x="29" y="20" width="6" height="32" fill="#d8b26e" />
-                <path
-                  d="M32 20c-5-8-14-7-12-1 1 3 8 2 12 1Zm0 0c5-8 14-7 12-1-1 3-8 2-12 1Z"
-                  fill="#d8b26e"
-                  stroke="#947135"
-                  strokeWidth="1.8"
-                  strokeLinejoin="round"
-                />
-                <circle cx="48" cy="11" r="2.2" fill="#7da6c2" />
-                <circle cx="16" cy="12" r="2" fill="#d8b26e" />
-              </svg>
-            </div>
+            <LiveQuizBadge />
 
             <h2 className="font-display text-[30px] leading-[1.15] font-bold text-cocoa">
               {creatorName.trim()}&apos;s quiz is live!
             </h2>
             <p className="mt-2.5 text-[15px] leading-relaxed font-semibold text-cocoa-soft">
-              Post this on your WhatsApp Status or Instagram Story and watch the
-              leaderboard fill up.
+              Send your link to friends and watch the leaderboard update live.
             </p>
 
-            {/* Clickable Share URL box */}
+            {/* Clickable Share URL bar */}
             <Link
               href={`/q/${createdId}`}
-              className="group mt-5 block rounded-2xl border-2 border-snow-border bg-snow-warm p-3.5 text-left transition hover:border-[#8f3542] hover:bg-[#f7ede2]"
+              className="group mt-5 block rounded-2xl border-2 border-snow-border bg-snow-warm px-4 py-3 text-left transition hover:border-[#8f3542]/60 hover:bg-[#f7ede2]"
             >
-              <span className="mb-1 flex items-center justify-between text-[11px] font-extrabold tracking-[0.1em] text-cocoa-muted uppercase">
-                <span>Your share link</span>
-                <span className="text-[#8f3542] transition group-hover:translate-x-0.5">
-                  Open →
+              <span className="mb-1 flex items-center justify-between text-[12px] font-bold text-cocoa-muted">
+                <span>Quiz link</span>
+                <span className="text-[#3f627a] transition group-hover:translate-x-0.5">
+                  Preview ↗
                 </span>
               </span>
-              <p className="break-all font-mono text-[13.5px] font-bold text-cocoa underline decoration-cocoa/30 underline-offset-2 group-hover:decoration-[#8f3542]">
+              <p className="truncate font-mono text-[13px] font-semibold text-cocoa">
                 {shareUrl}
               </p>
             </Link>
 
-            <div className="mt-4 space-y-3">
+            <div className="mt-4 space-y-2.5">
               <button
                 type="button"
                 onClick={handleCopyLink}
-                className={`font-display flex min-h-[56px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl px-6 text-[18px] font-semibold transition ${
+                className={`font-display flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl px-6 text-[17.5px] font-semibold transition ${
                   copied
                     ? "border-2 border-[#4d7b99] bg-[#d8e6f0] text-[#284a61]"
                     : "btn-cranberry"
                 }`}
               >
-                {copied ? "✓ Copied!" : "Copy Link"}
+                {copied ? (
+                  <>
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 20 20"
+                      fill="currentColor"
+                      className="h-5 w-5"
+                    >
+                      <path
+                        fillRule="evenodd"
+                        d="M16.704 5.29a1 1 0 0 1 .006 1.414l-7.25 7.3a1 1 0 0 1-1.42.004L3.29 9.258a1 1 0 1 1 1.414-1.414l4.04 4.04 6.543-6.588a1 1 0 0 1 1.417-.006Z"
+                        clipRule="evenodd"
+                      />
+                    </svg>
+                    Link copied
+                  </>
+                ) : (
+                  <>
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 20 20"
+                      fill="currentColor"
+                      className="h-4.5 w-4.5"
+                    >
+                      <path d="M7 3.5A1.5 1.5 0 0 1 8.5 2h6A1.5 1.5 0 0 1 16 3.5v8a1.5 1.5 0 0 1-1.5 1.5h-6A1.5 1.5 0 0 1 7 11.5v-8ZM4 6.5A1.5 1.5 0 0 1 5.5 5H6v6.5A2.5 2.5 0 0 0 8.5 14H13v1.5A1.5 1.5 0 0 1 11.5 17h-6A1.5 1.5 0 0 1 4 15.5v-9Z" />
+                    </svg>
+                    Copy link
+                  </>
+                )}
               </button>
 
-              <a
-                href={whatsappHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-gold font-display flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl px-6 text-[17.5px] font-semibold transition"
-              >
-                Share on WhatsApp
-              </a>
-
-              <button
-                type="button"
-                onClick={() => void handleShareInstagram()}
-                className="flex min-h-[54px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-snow-border bg-gradient-to-r from-[#8f3542] via-[#a6445d] to-[#c47a4c] px-6 font-display text-[17px] font-semibold text-[#fdf5eb] shadow-[0_5px_0_#5d1e27] transition hover:brightness-105 active:translate-y-[3px] active:shadow-[0_2px_0_#5d1e27]"
-              >
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.1"
-                  className="h-5 w-5"
+              <div className="grid grid-cols-2 gap-2.5">
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-gold font-display flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-[16px] font-semibold transition"
                 >
-                  <rect x="3" y="3" width="18" height="18" rx="5" />
-                  <circle cx="12" cy="12" r="4" />
-                  <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
-                </svg>
-                {igFeedback
-                  ? "Link copied! Paste on IG ✓"
-                  : "Share on Instagram"}
-              </button>
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    className="h-4.5 w-4.5 shrink-0"
+                  >
+                    <path d="M12 2a9.9 9.9 0 0 0-8.5 15l-1.3 4.7 4.8-1.3A9.9 9.9 0 1 0 12 2Zm0 18a8 8 0 0 1-4.1-1.1l-.3-.2-2.8.8.8-2.7-.2-.3A8 8 0 1 1 12 20Zm4.4-5.9c-.2-.1-1.4-.7-1.6-.8-.2-.1-.4-.1-.6.1-.2.2-.7.8-.8 1-.1.2-.3.2-.5.1a6.6 6.6 0 0 1-1.9-1.2 7 7 0 0 1-1.3-1.6c-.1-.2 0-.4.1-.5l.4-.4c.1-.2.2-.3.3-.5.1-.2 0-.3 0-.5l-.7-1.7c-.2-.4-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3-.3.3-1 1-1 2.3s1 2.7 1.1 2.9c.2.2 2 3 4.8 4.2.7.3 1.2.5 1.6.6.7.2 1.3.2 1.8.1.6-.1 1.4-.6 1.6-1.1.2-.5.2-1 .1-1.1 0-.1-.2-.2-.5-.3Z" />
+                  </svg>
+                  WhatsApp
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() => void handleShareInstagram()}
+                  className="font-display flex min-h-[50px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#8f3542] via-[#a6445d] to-[#c47a4c] px-4 text-[16px] font-semibold text-[#fdf5eb] shadow-[0_5px_0_#5d1e27] transition hover:brightness-105 active:translate-y-[3px] active:shadow-[0_2px_0_#5d1e27]"
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.1"
+                    className="h-4.5 w-4.5 shrink-0"
+                  >
+                    <rect x="3" y="3" width="18" height="18" rx="5" />
+                    <circle cx="12" cy="12" r="4" />
+                    <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+                  </svg>
+                  {igFeedback ? "Copied for IG" : "Instagram"}
+                </button>
+              </div>
             </div>
 
             <div className="mt-6 flex flex-col items-center gap-2.5 border-t-2 border-snow-border pt-5">
               <Link
                 href={`/q/${createdId}?view=creator`}
-                className="inline-flex items-center gap-1.5 text-[14.5px] font-extrabold text-[#8f3542] transition hover:text-[#6e2430]"
+                className="inline-flex items-center gap-1.5 text-[14.5px] font-extrabold text-[#3f627a] transition hover:text-[#2a475c]"
               >
-                Open My Quiz &amp; Leaderboard
+                View live leaderboard
                 <span aria-hidden="true">→</span>
               </Link>
               <button
@@ -978,7 +978,7 @@ export default function CreatorFlow() {
                 onClick={handleStartFresh}
                 className="cursor-pointer text-[13px] font-bold text-cocoa-muted transition hover:text-cocoa"
               >
-                Make another quiz
+                Create another quiz
               </button>
             </div>
           </div>
